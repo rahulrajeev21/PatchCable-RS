@@ -15,15 +15,19 @@ use patchcable_core::backend::{AudioFormat, BackendError, CaptureCallback, Rende
 use super::property::{self, INPUT, OUTPUT, check};
 use super::tap::Tap;
 use crate::buffers::{deinterleave, interleave, scratch};
+use crate::gate::Gate;
 
 pub enum Callback {
     Capture(CaptureCallback),
     Render(RenderCallback),
 }
 
+/// The main thread can close this without waiting for Core Audio.
+pub type SharedCallback = Arc<Gate<Callback>>;
+
 /// Belongs to the audio thread while the stream runs.
 struct Context {
-    callback: Callback,
+    callback: SharedCallback,
     scratch: Box<[f32]>,
     sample_rate: Arc<AtomicU32>,
 }
@@ -64,15 +68,13 @@ impl RateUpdater {
 impl Stream {
     pub fn open(
         device: AudioObjectID,
-        callback: Callback,
+        callback: SharedCallback,
+        captures: bool,
         tap: Option<Rc<Tap>>,
     ) -> Result<Self, BackendError> {
         let rate = property::sample_rate(device)
             .ok_or_else(|| BackendError("The device has no sample rate".into()))?;
-        let unused = match callback {
-            Callback::Capture(_) => OUTPUT,
-            Callback::Render(_) => INPUT,
-        };
+        let unused = if captures { OUTPUT } else { INPUT };
         let sample_rate = Arc::new(AtomicU32::new(rate));
         let context = Box::into_raw(Box::new(Context {
             callback,
@@ -204,7 +206,7 @@ unsafe extern "C-unwind" fn io_proc(
     let rate = context.sample_rate.load(Relaxed);
     let scratch = &mut context.scratch;
     // SAFETY: the lists come from Core Audio. Output buffers start out silent.
-    match &mut context.callback {
+    context.callback.run(|callback| match callback {
         Callback::Capture(callback) => match unsafe { block(input) } {
             Some(Block::Separate(left, right)) => {
                 let format = AudioFormat::new(rate, 2);
@@ -225,6 +227,6 @@ unsafe extern "C-unwind" fn io_proc(
             }
             None => {}
         },
-    }
+    });
     0
 }

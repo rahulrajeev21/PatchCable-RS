@@ -1,37 +1,163 @@
 //! Core Audio, for macOS 14.4 and later.
+//!
+//! Core Audio calls can block for as long as the permission prompt is open, or while a Bluetooth device wakes up.
+//! They all run on one worker thread. The main thread waits a moment for each answer, then carries on without it.
 
 mod processes;
 mod property;
 mod stream;
+mod system;
 mod tap;
 
-use std::collections::BTreeSet;
-use std::rc::{Rc, Weak};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::thread;
+use std::time::{Duration, Instant};
 
-use objc2_core_audio::*;
 use patchcable_core::backend::*;
 
-use self::processes::AudioProcess;
-use self::property::{GLOBAL, INPUT, OUTPUT, SYSTEM};
-pub use self::stream::Stream;
-use self::stream::{Callback, RateUpdater};
-use self::tap::{AGGREGATE_PREFIX, Tap};
+use self::stream::{Callback, SharedCallback};
+use self::system::{System, Target};
+use crate::gate::Gate;
 
-/// Core Audio. Apps are captured with process taps, which need macOS 14.4 and the user's permission.
+/// How long the main thread waits for an answer.
+const PATIENCE: Duration = Duration::from_secs(1);
+/// An open that took this long was held up by the permission prompt, and its stream may not work.
+const HELD_UP: Duration = Duration::from_secs(5);
+
+type Devices = (Vec<EndpointInfo>, Vec<AppSessionInfo>);
+
+enum Request {
+    Refresh(Sender<Devices>),
+    Open {
+        id: u64,
+        target: Target,
+        callback: SharedCallback,
+        opened: Sender<Result<(), BackendError>>,
+    },
+    Close(u64, Sender<()>),
+}
+
+/// Core Audio. Apps are captured with process taps, which need the user's permission.
 ///
 /// macOS has no public way to send another app to a different output. Capturing an app silences it instead, and the
 /// engine plays its sound on the chosen outputs.
-#[derive(Default)]
 pub struct CoreAudioBackend {
-    /// Apps that have played something. They stay listed while paused, so that their cables stay in place.
-    known_apps: BTreeSet<u32>,
-    app_taps: Vec<(u32, Weak<Tap>)>,
-    rates: Vec<RateUpdater>,
+    worker: Worker,
+    /// The last answer, used while the worker is held up.
+    devices: Devices,
+    refresh: Option<Receiver<Devices>>,
+    next_id: u64,
+}
+
+/// An open stream. Dropping it stops the callback at once, even if Core Audio takes longer.
+pub struct Stream {
+    id: u64,
+    callback: SharedCallback,
+    worker: Worker,
+}
+
+#[derive(Clone)]
+struct Worker {
+    requests: Sender<Request>,
+    /// Set when an answer was late, and cleared when the worker finishes something.
+    held_up: Arc<AtomicBool>,
+}
+
+impl Worker {
+    fn start() -> Self {
+        let (requests, received) = channel();
+        let held_up = Arc::new(AtomicBool::new(false));
+        let worker_held_up = held_up.clone();
+        thread::spawn(move || work(&received, &worker_held_up));
+        Self { requests, held_up }
+    }
+
+    /// Fails only if the worker has crashed.
+    fn send(&self, request: Request) -> Result<(), BackendError> {
+        self.requests.send(request).map_err(|_| stopped())
+    }
+
+    /// Waits for an answer, and returns `None` if it is late. While the worker is known to be held up, this does
+    /// not wait at all, so that the window stays responsive.
+    fn wait<T>(&self, answer: &Receiver<T>) -> Result<Option<T>, BackendError> {
+        let held_up = self.held_up.load(Relaxed);
+        let patience = if held_up { Duration::ZERO } else { PATIENCE };
+        match answer.recv_timeout(patience) {
+            Ok(answer) => Ok(Some(answer)),
+            Err(RecvTimeoutError::Timeout) => {
+                self.held_up.store(true, Relaxed);
+                Ok(None)
+            }
+            Err(RecvTimeoutError::Disconnected) => Err(stopped()),
+        }
+    }
+}
+
+fn stopped() -> BackendError {
+    BackendError("The audio thread has stopped".into())
+}
+
+fn work(requests: &Receiver<Request>, held_up: &AtomicBool) {
+    let mut system = System::default();
+    let mut streams = BTreeMap::new();
+    for request in requests {
+        // The main thread may have stopped waiting, so a failed reply is fine.
+        match request {
+            Request::Refresh(reply) => {
+                let _ = reply.send((system.endpoints(), system.app_sessions()));
+            }
+            Request::Open {
+                id,
+                target,
+                callback,
+                opened,
+            } => {
+                let result = open(&mut system, &target, &callback);
+                let _ = opened.send(result.map(|stream| {
+                    streams.insert(id, stream);
+                }));
+            }
+            Request::Close(id, reply) => {
+                streams.remove(&id);
+                let _ = reply.send(());
+            }
+        }
+        held_up.store(false, Relaxed);
+    }
+}
+
+/// Opens a stream, and opens it again if the permission prompt held it up.
+fn open(
+    system: &mut System,
+    target: &Target,
+    callback: &SharedCallback,
+) -> Result<stream::Stream, BackendError> {
+    loop {
+        let started = Instant::now();
+        let result = system.open(target, callback.clone());
+        if started.elapsed() < HELD_UP || !callback.is_open() {
+            return result;
+        }
+    }
+}
+
+impl Default for CoreAudioBackend {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl CoreAudioBackend {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            worker: Worker::start(),
+            devices: Devices::default(),
+            refresh: None,
+            next_id: 0,
+        }
     }
 
     /// Captures one process, without the rest of its app.
@@ -40,133 +166,71 @@ impl CoreAudioBackend {
         pid: u32,
         callback: CaptureCallback,
     ) -> Result<Stream, BackendError> {
-        let objects = processes::all().into_iter().filter(|p| p.pid == pid);
-        let (stream, _) = self.open_tap(objects.map(|p| p.object).collect(), callback)?;
-        Ok(stream)
+        self.open(Target::Process(pid), Callback::Capture(callback))
     }
 
-    fn open_tap(
-        &mut self,
-        objects: Vec<AudioObjectID>,
-        callback: CaptureCallback,
-    ) -> Result<(Stream, Weak<Tap>), BackendError> {
-        if objects.is_empty() {
-            return Err(BackendError("The app is not using audio".into()));
+    /// Returns a stream that is still opening if that takes too long. A failure after that is not reported.
+    fn open(&mut self, target: Target, callback: Callback) -> Result<Stream, BackendError> {
+        self.next_id += 1;
+        let (opened, result) = channel();
+        // Created first, so that an early return closes it.
+        let stream = Stream {
+            id: self.next_id,
+            callback: Arc::new(Gate::new(callback)),
+            worker: self.worker.clone(),
+        };
+        self.worker.send(Request::Open {
+            id: stream.id,
+            target,
+            callback: stream.callback.clone(),
+            opened,
+        })?;
+        match self.worker.wait(&result)? {
+            Some(Err(error)) => Err(error),
+            Some(Ok(())) | None => Ok(stream),
         }
-        let tap = Rc::new(Tap::new(objects)?);
-        let weak = Rc::downgrade(&tap);
-        let stream = self.keep(Stream::open(
-            tap.aggregate,
-            Callback::Capture(callback),
-            Some(tap),
-        )?);
-        Ok((stream, weak))
     }
 
-    fn keep(&mut self, stream: Stream) -> Stream {
-        self.rates.push(stream.rate_updater());
-        stream
-    }
-
-    fn update_open_streams(&mut self, processes: &[AudioProcess]) {
-        self.rates.retain(RateUpdater::update);
-        self.app_taps.retain(|(app, tap)| {
-            let Some(tap) = tap.upgrade() else {
-                return false;
-            };
-            tap.set_processes(processes::of_app(processes, *app));
-            true
-        });
+    fn update_devices(&mut self) -> Result<(), BackendError> {
+        let answer = match self.refresh.take() {
+            Some(answer) => answer,
+            None => {
+                let (reply, answer) = channel();
+                self.worker.send(Request::Refresh(reply))?;
+                answer
+            }
+        };
+        match self.worker.wait(&answer)? {
+            Some(devices) => self.devices = devices,
+            None => self.refresh = Some(answer),
+        }
+        Ok(())
     }
 }
 
-fn device(id: &str) -> Result<AudioObjectID, BackendError> {
-    property::get_ids(SYSTEM, kAudioHardwarePropertyDevices, GLOBAL)
-        .into_iter()
-        .find(|d| property::get_string(*d, kAudioDevicePropertyDeviceUID).as_deref() == Some(id))
-        .ok_or_else(|| BackendError("The device is not connected".into()))
+impl Drop for Stream {
+    fn drop(&mut self) {
+        self.callback.close();
+        let (reply, closed) = channel();
+        if self.worker.send(Request::Close(self.id, reply)).is_ok() {
+            // The callback is already off. Waiting only lets a short program finish cleaning up.
+            let _ = self.worker.wait(&closed);
+        }
+    }
 }
 
 impl AudioBackend for CoreAudioBackend {
     type Stream = Stream;
 
+    /// Also reads the apps, for the next call to `app_sessions`.
     fn endpoints(&mut self) -> Result<Vec<EndpointInfo>, BackendError> {
-        let default = |selector| property::get::<AudioObjectID>(SYSTEM, selector, GLOBAL);
-        let default_input = default(kAudioHardwarePropertyDefaultInputDevice);
-        let default_output = default(kAudioHardwarePropertyDefaultOutputDevice);
-
-        let mut endpoints = Vec::new();
-        for id in property::get_ids(SYSTEM, kAudioHardwarePropertyDevices, GLOBAL) {
-            let hidden = property::get::<u32>(id, kAudioDevicePropertyIsHidden, GLOBAL) == Some(1);
-            let Some(uid) = property::get_string(id, kAudioDevicePropertyDeviceUID) else {
-                continue;
-            };
-            if hidden || uid.starts_with(AGGREGATE_PREFIX) {
-                continue;
-            }
-            let name = property::get_string(id, kAudioObjectPropertyName);
-            let name = name.unwrap_or_else(|| "Audio device".into());
-            let transport = property::get::<u32>(id, kAudioDevicePropertyTransportType, GLOBAL);
-            let is_virtual = transport == Some(kAudioDeviceTransportTypeVirtual);
-            let rate = property::sample_rate(id).unwrap_or(48_000);
-
-            let directions = [
-                (
-                    INPUT,
-                    default_input,
-                    EndpointKind::HardwareInput,
-                    EndpointKind::VirtualInput,
-                ),
-                (
-                    OUTPUT,
-                    default_output,
-                    EndpointKind::HardwareOutput,
-                    EndpointKind::VirtualOutput,
-                ),
-            ];
-            for (scope, default, hardware_kind, virtual_kind) in directions {
-                let channels = property::channels(id, scope);
-                if channels > 0 {
-                    endpoints.push(EndpointInfo {
-                        id: uid.clone(),
-                        name: name.clone(),
-                        kind: if is_virtual {
-                            virtual_kind
-                        } else {
-                            hardware_kind
-                        },
-                        format: AudioFormat::new(rate, channels),
-                        is_default: default == Some(id),
-                    });
-                }
-            }
-        }
-        Ok(endpoints)
+        self.update_devices()?;
+        Ok(self.devices.0.clone())
     }
 
+    /// The apps as they were at the last call to `endpoints`.
     fn app_sessions(&mut self) -> Result<Vec<AppSessionInfo>, BackendError> {
-        let processes = processes::all();
-        self.update_open_streams(&processes);
-
-        let own = std::process::id();
-        let playing = processes.iter().filter(|p| p.app != own && p.is_playing());
-        self.known_apps.extend(playing.map(|p| p.app));
-        self.known_apps
-            .retain(|app| processes.iter().any(|p| p.app == *app));
-
-        let session = |app: &u32| {
-            let device = processes.iter().filter(|p| p.app == *app);
-            AppSessionInfo {
-                pid: *app,
-                name: processes::name(*app),
-                endpoint_id: device
-                    .copied()
-                    .find_map(AudioProcess::device)
-                    .unwrap_or_default(),
-                peak_level: 0.0,
-            }
-        };
-        Ok(self.known_apps.iter().map(session).collect())
+        Ok(self.devices.1.clone())
     }
 
     fn open_capture(
@@ -174,8 +238,7 @@ impl AudioBackend for CoreAudioBackend {
         device_id: &str,
         callback: CaptureCallback,
     ) -> Result<Stream, BackendError> {
-        let stream = Stream::open(device(device_id)?, Callback::Capture(callback), None)?;
-        Ok(self.keep(stream))
+        self.open(Target::Input(device_id.into()), Callback::Capture(callback))
     }
 
     fn open_app_capture(
@@ -183,10 +246,7 @@ impl AudioBackend for CoreAudioBackend {
         pid: u32,
         callback: CaptureCallback,
     ) -> Result<Stream, BackendError> {
-        let objects = processes::of_app(&processes::all(), pid);
-        let (stream, tap) = self.open_tap(objects, callback)?;
-        self.app_taps.push((pid, tap));
-        Ok(stream)
+        self.open(Target::App(pid), Callback::Capture(callback))
     }
 
     fn open_render(
@@ -194,8 +254,7 @@ impl AudioBackend for CoreAudioBackend {
         device_id: &str,
         callback: RenderCallback,
     ) -> Result<Stream, BackendError> {
-        let stream = Stream::open(device(device_id)?, Callback::Render(callback), None)?;
-        Ok(self.keep(stream))
+        self.open(Target::Output(device_id.into()), Callback::Render(callback))
     }
 
     /// Only `Silenced` is possible. The tap does the silencing, for as long as the app is captured.
@@ -206,7 +265,7 @@ impl AudioBackend for CoreAudioBackend {
         }
     }
 
-    /// Closing the capture has already done it.
+    /// Closing the capture does it.
     fn restore_app_output(&mut self, _pid: u32) -> Result<(), BackendError> {
         Ok(())
     }
