@@ -1,0 +1,26 @@
+[package]
+name = "patchcable-app"
+description = "PatchCable's window, built with iced"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.88"
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "patchcable_app"
+
+[[bin]]
+name = "patchcable"
+path = "src/main.rs"
+
+[dependencies]
+iced = { version = "=0.14.0", features = ["canvas", "tokio"] }
+patchcable-core = { path = "../patchcable-core" }
+
+[dev-dependencies]
+iced_test = "=0.14.0"
+
+[lints]
+workspace = true

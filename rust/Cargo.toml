@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/patchcable-core"]
+members = ["crates/patchcable-app", "crates/patchcable-core"]
 
 [workspace.package]
 version = "0.1.0"

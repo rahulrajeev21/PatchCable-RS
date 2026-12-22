@@ -1,9 +1,23 @@
 # PatchCable in Rust
 
-A Rust version of PatchCable, in progress. The Odin app in `../src` is still the one to use.
+An independent Rust version of [PatchCable](https://github.com/codeHeavy/PatchCable), in progress. The original
+author continues the Odin app, which is the one to use for now.
 
-So far there is one crate, `patchcable-core`: the parts with no operating system code. It has no window and
-does not play audio by itself.
+There are two crates. `patchcable-core` has routing, presets and mixing, with no operating system code.
+`patchcable-app` is the window, built with [iced](https://github.com/iced-rs/iced). It is a prototype: the devices
+and apps in it are made up, and it plays no sound.
+
+## Try it
+
+You need [Rust](https://rustup.rs) 1.88 or newer. From this folder:
+
+```sh
+cargo run --release
+```
+
+Leave out `--release` and drawing can be slow on a computer without a usable graphics card.
+
+## Core
 
 | File in `crates/patchcable-core/src` | What it does | Odin source |
 | :--- | :--- | :--- |
@@ -14,9 +28,18 @@ does not play audio by itself.
 | `engine.rs` | Opens and closes streams so that they match the cables | `core/engine.odin` |
 | `backend.rs` | The trait each operating system will implement | `platform/platform.odin` |
 
-## Commands
+## Window
 
-Run these from this folder:
+| File in `crates/patchcable-app/src` | What it does |
+| :--- | :--- |
+| `app.rs` | The window's state, messages, header and footer |
+| `patchbay.rs` | The canvas: draws cards and cables, and turns mouse input into messages |
+| `layout.rs` | Where cards and cables go |
+| `demo.rs` | The made-up devices and apps |
+
+## Checks
+
+Everything runs locally. There are no GitHub Actions. From this folder:
 
 ```sh
 cargo test
