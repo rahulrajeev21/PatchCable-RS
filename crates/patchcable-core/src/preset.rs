@@ -1,4 +1,4 @@
-//! Saves and loads cables. The file format is the Odin app's `patchcable.preset`:
+//! Saves and loads cables. The file format is shared with the original PatchCable:
 //!
 //! ```text
 //! # PatchCable Preset v1

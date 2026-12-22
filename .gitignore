@@ -1,10 +1,4 @@
-build/
-logs/
+/target/
+.DS_Store
 *.preset
-*.exe
-*.pdb
-*.res
-*.obj
 *.log
-*.dmp
-tags
