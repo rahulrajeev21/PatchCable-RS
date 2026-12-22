@@ -12,7 +12,7 @@ mod tap;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -46,8 +46,9 @@ enum Request {
 /// engine plays its sound on the chosen outputs.
 pub struct CoreAudioBackend {
     worker: Worker,
-    /// The last answer, used while the worker is held up.
+    /// The last answer.
     devices: Devices,
+    /// The next answer, once the worker has it.
     refresh: Option<Receiver<Devices>>,
     next_id: u64,
 }
@@ -191,20 +192,37 @@ impl CoreAudioBackend {
         }
     }
 
+    /// Takes the latest answer and asks for the next one. Reading the devices can take long enough to make the window
+    /// stutter, so only the first call waits.
     fn update_devices(&mut self) -> Result<(), BackendError> {
+        let first = self.refresh.is_none();
         let answer = match self.refresh.take() {
             Some(answer) => answer,
-            None => {
-                let (reply, answer) = channel();
-                self.worker.send(Request::Refresh(reply))?;
-                answer
+            None => self.request_devices()?,
+        };
+        let devices = if first {
+            self.worker.wait(&answer)?
+        } else {
+            match answer.try_recv() {
+                Ok(devices) => Some(devices),
+                Err(TryRecvError::Empty) => None,
+                Err(TryRecvError::Disconnected) => return Err(stopped()),
             }
         };
-        match self.worker.wait(&answer)? {
-            Some(devices) => self.devices = devices,
-            None => self.refresh = Some(answer),
-        }
+        self.refresh = Some(match devices {
+            Some(devices) => {
+                self.devices = devices;
+                self.request_devices()?
+            }
+            None => answer,
+        });
         Ok(())
+    }
+
+    fn request_devices(&self) -> Result<Receiver<Devices>, BackendError> {
+        let (reply, answer) = channel();
+        self.worker.send(Request::Refresh(reply))?;
+        Ok(answer)
     }
 }
 
@@ -222,13 +240,13 @@ impl Drop for Stream {
 impl AudioBackend for CoreAudioBackend {
     type Stream = Stream;
 
-    /// Also reads the apps, for the next call to `app_sessions`.
+    /// The devices as they were around the previous call. Also updates the apps for `app_sessions`.
     fn endpoints(&mut self) -> Result<Vec<EndpointInfo>, BackendError> {
         self.update_devices()?;
         Ok(self.devices.0.clone())
     }
 
-    /// The apps as they were at the last call to `endpoints`.
+    /// Read together with the devices that `endpoints` last returned.
     fn app_sessions(&mut self) -> Result<Vec<AppSessionInfo>, BackendError> {
         Ok(self.devices.1.clone())
     }
