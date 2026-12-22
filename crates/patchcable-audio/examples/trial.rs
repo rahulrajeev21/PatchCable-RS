@@ -199,6 +199,11 @@ mod trial {
     }
 
     fn names(backend: &mut CoreAudioBackend) -> Result<Vec<String>> {
+        // Each call returns what was read after the call before it.
+        for _ in 0..3 {
+            backend.endpoints()?;
+            sleep(Duration::from_millis(300));
+        }
         Ok(backend
             .app_sessions()?
             .into_iter()
