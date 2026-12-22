@@ -5,13 +5,17 @@ use patchcable_app::demo::DemoBackend;
 use patchcable_app::storage;
 use patchcable_core::backend::AudioBackend;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 use patchcable_app::demo::DemoBackend as SystemBackend;
+#[cfg(target_os = "linux")]
+use patchcable_audio::linux::PipeWireBackend as SystemBackend;
 #[cfg(target_os = "macos")]
 use patchcable_audio::macos::CoreAudioBackend as SystemBackend;
 
 fn main() -> iced::Result {
-    if cfg!(not(target_os = "macos")) || std::env::args().any(|arg| arg == "--demo") {
+    if cfg!(not(any(target_os = "linux", target_os = "macos")))
+        || std::env::args().any(|arg| arg == "--demo")
+    {
         run::<DemoBackend>("PatchCable (demo devices)", "demo.preset")
     } else {
         run::<SystemBackend>("PatchCable", "patchcable.preset")

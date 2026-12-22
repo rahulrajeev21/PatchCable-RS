@@ -1,6 +1,6 @@
 # AGENTS.md
 
-PatchCable is an audio patchbay written in Rust. The user drags cables from sources (apps, microphones) to destinations (speakers, virtual devices). Real audio works on macOS only. On other systems the window shows made-up devices and plays no sound.
+PatchCable is an audio patchbay written in Rust. The user drags cables from sources (apps, microphones) to destinations (speakers, virtual devices). Real audio works on macOS and Linux. On Windows the window shows made-up devices and plays no sound.
 
 ## Read this first
 
@@ -33,6 +33,7 @@ cargo test
 - For one test: `cargo test -p patchcable-core preset_round_trip`. If it says `0 passed` everywhere, the name is wrong. That is not a pass.
 - To open the window with made-up devices: `cargo run --release -- --demo`.
 - To build the Mac app: `scripts/macos-app.sh`.
+- To test Linux audio: `scripts/linux-trial.sh`. `cargo test` lists these tests as `ignored`.
 
 ## Where things are
 
@@ -44,6 +45,7 @@ cargo test
 | `crates/patchcable-core/src/link.rs` | Carries one cable's audio between two threads |
 | `crates/patchcable-core/src/mixer.rs` | Sample-rate conversion, gain, peak level, clamping |
 | `crates/patchcable-core/src/backend.rs` | The `AudioBackend` trait that each operating system implements |
+| `crates/patchcable-audio/src/linux/` | PipeWire backend for Linux |
 | `crates/patchcable-audio/src/macos/` | Core Audio backend for macOS |
 | `crates/patchcable-app/src/app.rs` | Window state, messages, header, footer |
 | `crates/patchcable-app/src/help.rs` | The help screen |
@@ -53,6 +55,7 @@ cargo test
 | `crates/patchcable-app/src/patchbay.rs` | Draws cards and cables, handles the mouse |
 | `crates/patchcable-app/src/layout.rs` | Positions of cards and cables |
 | `crates/patchcable-app/src/demo.rs` | The made-up devices and apps |
+| `scripts/linux-trial.sh` | Tests Linux audio against a private copy of PipeWire |
 | `scripts/macos-app.sh` | Builds the Mac app |
 
 ## Rules

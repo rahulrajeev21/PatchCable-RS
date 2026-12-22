@@ -11,6 +11,11 @@ publish.workspace = true
 [dependencies]
 patchcable-core = { path = "../patchcable-core" }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+libspa = "0.10.1"
+pipewire = { version = "0.10.1", features = ["v0_3_65"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
 objc2 = "0.6"

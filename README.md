@@ -6,8 +6,8 @@ An audio patchbay with cables you can see. Plug microphones, apps, speakers and 
 
 This is an independent Rust version of [PatchCable by Jishnu Girish](https://github.com/codeHeavy/PatchCable).
 
-**It is a prototype.** Real audio works on macOS 14.4 and newer. On Linux and Windows, the devices and apps in the
-window are made up, and it plays no sound yet.
+**It is a prototype.** Real audio works on macOS 14.4 and newer, and on Linux with PipeWire. On Windows, the devices
+and apps in the window are made up, and it plays no sound yet.
 
 ## Run it
 
@@ -24,7 +24,18 @@ The first time you plug in an app, macOS asks if PatchCable may record audio fro
 cables are silent. You can change this in System Settings, under Privacy & Security. macOS asks again after each rebuild
 that changes the app.
 
-On Linux and Windows, or to try the window with made-up devices on a Mac:
+On Linux, you need PipeWire 0.3.65 or newer with WirePlumber, which most current desktops use. Install what the build
+needs, then run it:
+
+```sh
+sudo apt install build-essential pkg-config clang libpipewire-0.3-dev   # Ubuntu and Debian
+cargo run --release
+```
+
+While an app is plugged in, volume controls show it playing to "PatchCable (silent)". It moves back when you unplug it or
+quit.
+
+On Windows, or to try the window with made-up devices on any system:
 
 ```sh
 cargo run --release -- --demo
@@ -58,7 +69,7 @@ file. On Linux, **Hide window** minimizes the window, because not every desktop 
 | Folder | What it holds |
 | :--- | :--- |
 | `crates/patchcable-core` | Routing, presets and mixing, with no operating system code |
-| `crates/patchcable-audio` | Devices and apps on macOS |
+| `crates/patchcable-audio` | Devices and apps on macOS and Linux |
 | `crates/patchcable-app` | The window, built with [iced](https://github.com/iced-rs/iced) |
 
 Everything is built and tested locally:
