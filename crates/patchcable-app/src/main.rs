@@ -2,6 +2,7 @@
 
 use patchcable_app::app::App;
 use patchcable_app::demo::DemoBackend;
+use patchcable_app::storage;
 use patchcable_core::backend::AudioBackend;
 
 #[cfg(not(target_os = "macos"))]
@@ -11,14 +12,21 @@ use patchcable_audio::macos::CoreAudioBackend as SystemBackend;
 
 fn main() -> iced::Result {
     if cfg!(not(target_os = "macos")) || std::env::args().any(|arg| arg == "--demo") {
-        run::<DemoBackend>("PatchCable (demo devices)")
+        run::<DemoBackend>("PatchCable (demo devices)", "demo.preset")
     } else {
-        run::<SystemBackend>("PatchCable")
+        run::<SystemBackend>("PatchCable", "patchcable.preset")
     }
 }
 
-fn run<B: AudioBackend + Default + 'static>(title: &'static str) -> iced::Result {
-    iced::application(|| App::new(B::default()), App::update, App::view)
+fn run<B>(title: &'static str, preset_file: &'static str) -> iced::Result
+where
+    B: AudioBackend + Default + 'static,
+{
+    let start = move || {
+        let preset_file = storage::data_folder().map(|folder| folder.join(preset_file));
+        App::new(B::default(), preset_file)
+    };
+    iced::application(start, App::update, App::view)
         .title(title)
         .theme(App::theme)
         .subscription(App::subscription)

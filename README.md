@@ -11,7 +11,7 @@ sound yet. macOS audio comes first, then Linux and Windows.
 
 ## Run it
 
-You need [Rust](https://rustup.rs) 1.88 or newer.
+You need [Rust](https://rustup.rs) 1.92 or newer.
 
 ```sh
 cargo run --release
@@ -29,6 +29,16 @@ Leave out `--release` and drawing can be slow on a computer without a usable gra
 | Mute or unmute a cable | Click the cable |
 | Change a cable's gain, from 0% to 200% | Scroll over the cable |
 | Scroll a list of devices | Scroll over that side |
+| Save the cables | **Save**, or `Ctrl+S` (`Cmd+S` on macOS) |
+| Load the saved cables | **Load**, or `Ctrl+L` (`Cmd+L` on macOS) |
+| Look for new devices and apps now | `F5` or `R` (it also happens every second) |
+| Hide the window and keep the cables working | **Hide window** |
+| Bring the window back | Click the icon in the menu bar or tray |
+| Quit while the window is hidden | Right-click the icon, then **Quit** |
+| Show or hide the help | **Help**, `F1` or `H` (`Esc` also closes it) |
+
+Saved cables are plugged in again when the app starts. The help shows where the file is. The demo devices have their own
+file. On Linux, **Hide window** minimizes the window, because not every desktop has a tray.
 
 ## Code
 

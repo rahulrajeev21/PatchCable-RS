@@ -46,6 +46,10 @@ cargo test
 | `crates/patchcable-core/src/backend.rs` | The `AudioBackend` trait that each operating system implements |
 | `crates/patchcable-audio/src/macos/` | Core Audio backend for macOS |
 | `crates/patchcable-app/src/app.rs` | Window state, messages, header, footer |
+| `crates/patchcable-app/src/help.rs` | The help screen |
+| `crates/patchcable-app/src/shortcuts.rs` | Keyboard shortcuts |
+| `crates/patchcable-app/src/storage.rs` | The folder for saved files |
+| `crates/patchcable-app/src/tray.rs` | The menu bar or tray icon |
 | `crates/patchcable-app/src/patchbay.rs` | Draws cards and cables, handles the mouse |
 | `crates/patchcable-app/src/layout.rs` | Positions of cards and cables |
 | `crates/patchcable-app/src/demo.rs` | The made-up devices and apps |
@@ -59,7 +63,7 @@ cargo test
 4. Do not add GitHub Actions or other CI. Builds and tests run locally.
 5. Do not commit `target/` or built programs. Commit `Cargo.lock` when it changes.
 6. Keep the copyright notice in `LICENSE`.
-7. If you change a control, update the table in `README.md`.
+7. If you change a control, update the table in `README.md` and the list in `crates/patchcable-app/src/help.rs`.
 
 ## Style
 

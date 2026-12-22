@@ -25,7 +25,7 @@ fn mouse(app: &mut App<DemoBackend>, steps: &[(Point, Mouse)]) -> Vec<Message> {
     }
     let messages: Vec<_> = simulator.into_messages().collect();
     for message in &messages {
-        app.update(message.clone());
+        let _ = app.update(message.clone());
     }
     messages
 }
@@ -59,7 +59,7 @@ const SPEAKERS: &str = "Speakers (HD Audio)";
 
 #[test]
 fn drag_to_plug_then_use_the_cable() {
-    let mut app = App::new(DemoBackend::default());
+    let mut app = App::new(DemoBackend::default(), None);
     let mic = jack(&app, MIC, NodeSide::Source);
     let speakers = jack(&app, SPEAKERS, NodeSide::Destination);
     drag(&mut app, mic, speakers);
@@ -86,7 +86,7 @@ fn drag_to_plug_then_use_the_cable() {
 
 #[test]
 fn plugging_works_backwards_but_not_between_two_sources() {
-    let mut app = App::new(DemoBackend::default());
+    let mut app = App::new(DemoBackend::default(), None);
     let mic = jack(&app, MIC, NodeSide::Source);
     let browser = jack(&app, "Browser", NodeSide::Source);
     let speakers = jack(&app, SPEAKERS, NodeSide::Destination);
@@ -103,7 +103,7 @@ fn plugging_works_backwards_but_not_between_two_sources() {
 
 #[test]
 fn clear_button() {
-    let mut app = App::new(DemoBackend::default());
+    let mut app = App::new(DemoBackend::default(), None);
     let mic = jack(&app, MIC, NodeSide::Source);
     let speakers = jack(&app, SPEAKERS, NodeSide::Destination);
     drag(&mut app, mic, speakers);
@@ -112,13 +112,13 @@ fn clear_button() {
     simulator.click("Clear cables").unwrap();
     let messages: Vec<_> = simulator.into_messages().collect();
     assert_eq!(messages, [Message::ClearCables]);
-    app.update(Message::ClearCables);
+    let _ = app.update(Message::ClearCables);
     assert!(app.board.cables().is_empty());
 }
 
 #[test]
 fn scrolling_stops_at_the_content() {
-    let app = App::new(DemoBackend::default());
+    let app = App::new(DemoBackend::default(), None);
     let far = Scroll {
         sources: 9999.0,
         dests: -50.0,

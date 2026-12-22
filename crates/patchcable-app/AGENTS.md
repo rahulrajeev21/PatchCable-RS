@@ -13,9 +13,19 @@ Check your work: `cargo test -p patchcable-app`, then `cargo run --release` if y
 
 `Message::Tick` arrives about 30 times a second and refreshes the meters. Once a second it also refreshes the devices and apps.
 
+`update` returns a `Task`, which is how the app asks iced to do something to the window. Most messages return `Task::none()`.
+
 `App` works with any `AudioBackend`. `main.rs` picks the real one or `DemoBackend`. Tests use `DemoBackend`.
 
 The iced version is pinned to `=0.14.0`, because new versions change its functions. Examples found online are often for another version. Search `~/.cargo/registry/src/*/iced*-0.14*` instead.
+
+## Tray icon and hidden window
+
+- `Tray` is created on `Message::WindowOpened`. macOS and Windows need it to be created on the main thread after the app has started.
+- Clicks on the icon arrive through the subscription `tray::events`.
+- While the window is hidden, `Tick` arrives once a second. Cables must keep working, so do not stop it.
+- `Message::Quit` returns `iced::exit()`. Do not call `std::process::exit`, because it would skip closing the audio.
+- On Linux the window is minimized, not hidden, because Wayland cannot hide a window and some desktops have no tray.
 
 ## Patchbay (`patchbay.rs`, `layout.rs`)
 
@@ -31,16 +41,22 @@ The iced version is pinned to `=0.14.0`, because new versions change its functio
 ### Add a header button
 
 1. Add a value to `Message` in `app.rs`.
-2. Add a `button("Label").on_press(Message::Name)` to `header` in `App::view`.
+2. Add `action("Label", Message::Name)` to `header` in `App::view`.
 3. Handle the message in `App::update`. The compiler tells you if you forget.
 4. Add a test like `clear_button` in `tests/patchbay.rs`.
+
+### Add a keyboard shortcut
+
+1. Add the key to `message` in `shortcuts.rs`. Use `modifiers.command()`, which is Cmd on macOS and Ctrl elsewhere.
+2. Add a line to `keyboard_shortcuts` in `tests/window.rs`.
+3. Update the list in `help.rs` and the controls table in `README.md`.
 
 ### Add a mouse action on a card or cable
 
 1. Add a value to `Message` in `app.rs`, and handle it in `App::update`.
 2. In `Patchbay::update`, return `Some(Action::publish(message).and_capture())` for the event.
 3. Add a test that calls `mouse(...)`, like `drag_to_plug_then_use_the_cable`.
-4. Update the controls table in `README.md`.
+4. Update the list in `help.rs` and the controls table in `README.md`.
 
 ### Add a `NodeKind`
 
