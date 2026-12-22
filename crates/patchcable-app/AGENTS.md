@@ -11,7 +11,7 @@ Check your work: `cargo test -p patchcable-app`, then `cargo run --release` if y
 3. `App::update` changes the state, then calls `engine.sync`.
 4. iced calls `view` again.
 
-`Message::Tick` arrives about 30 times a second and refreshes the meters. Once a second it also refreshes the devices and apps.
+`Message::Tick` refreshes the meters about 30 times a second while there are cables. Once a second it also refreshes the devices and apps. With no cables, or while the window is hidden, it arrives only once a second, because iced redraws the window after every message.
 
 `update` returns a `Task`, which is how the app asks iced to do something to the window. Most messages return `Task::none()`.
 
@@ -23,7 +23,7 @@ The iced version is pinned to `=0.14.0`, because new versions change its functio
 
 - `Tray` is created on `Message::WindowOpened`. macOS and Windows need it to be created on the main thread after the app has started.
 - Clicks on the icon arrive through the subscription `tray::events`.
-- While the window is hidden, `Tick` arrives once a second. Cables must keep working, so do not stop it.
+- Cables must keep working while the window is hidden, so do not stop `Tick`.
 - `Message::Quit` returns `iced::exit()`. Do not call `std::process::exit`, because it would skip closing the audio.
 - On Linux the window is minimized, not hidden, because Wayland cannot hide a window and some desktops have no tray.
 

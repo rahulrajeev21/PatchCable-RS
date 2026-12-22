@@ -84,7 +84,19 @@ impl<B: AudioBackend> Engine<B> {
 
         if self.seen_version != Some(board.version()) {
             self.seen_version = Some(board.version());
+            let metered: Vec<NodeId> = self
+                .captures
+                .keys()
+                .chain(self.renders.keys())
+                .copied()
+                .collect();
             self.apply(board);
+            for id in metered {
+                let closed = !self.captures.contains_key(&id) && !self.renders.contains_key(&id);
+                if let Some(node) = board.node_mut(id).filter(|_| closed) {
+                    node.peak_level = 0.0;
+                }
+            }
         }
     }
 

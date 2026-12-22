@@ -40,6 +40,8 @@ pub enum Message {
 
 /// How often to ask the system for its devices and apps.
 const REFRESH_EVERY: Duration = Duration::from_secs(1);
+/// How often to update the meters.
+const FRAME: Duration = Duration::from_millis(33);
 
 pub struct App<B: AudioBackend> {
     pub board: Switchboard,
@@ -78,7 +80,11 @@ impl<B: AudioBackend> App<B> {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         let mut task = Task::none();
         match message {
-            Message::Tick if self.refreshed.is_some_and(|t| t.elapsed() < REFRESH_EVERY) => {}
+            // A slow tick can arrive slightly early, and must not wait for the next one.
+            Message::Tick
+                if self
+                    .refreshed
+                    .is_some_and(|t| t.elapsed() + FRAME < REFRESH_EVERY) => {}
             Message::Tick => {
                 self.refresh();
             }
@@ -297,11 +303,11 @@ impl<B: AudioBackend> App<B> {
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
-        // Nobody sees the meters while the window is hidden, but new devices and apps still matter.
-        let tick = if self.hidden {
+        // iced redraws the window after every message, so only tick fast while there are meters to see.
+        let tick = if self.hidden || self.board.cables().is_empty() {
             REFRESH_EVERY
         } else {
-            Duration::from_millis(33)
+            FRAME
         };
         Subscription::batch([
             iced::time::every(tick).map(|_| Message::Tick),
