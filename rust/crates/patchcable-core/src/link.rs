@@ -1,0 +1,153 @@
+//! Carries one cable's audio from a capture thread to an output thread.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+
+use rtrb::{Consumer, Producer, RingBuffer, chunks::ChunkError};
+
+use crate::backend::AudioFormat;
+use crate::mixer::{Frame, Resampler, stereo_frames};
+
+/// How many stereo frames a link can hold.
+pub const LINK_CAPACITY: usize = 8192;
+
+/// An `f32` that threads can share.
+struct AtomicF32(AtomicU32);
+
+impl AtomicF32 {
+    fn new(value: f32) -> Self {
+        Self(AtomicU32::new(value.to_bits()))
+    }
+    fn load(&self) -> f32 {
+        f32::from_bits(self.0.load(Relaxed))
+    }
+    fn store(&self, value: f32) {
+        self.0.store(value.to_bits(), Relaxed);
+    }
+}
+
+/// The highest level since it was last read.
+pub struct PeakMeter(AtomicU32);
+
+impl Default for PeakMeter {
+    fn default() -> Self {
+        Self(AtomicU32::new(0))
+    }
+}
+
+impl PeakMeter {
+    /// `peak` must not be negative.
+    pub fn record(&self, peak: f32) {
+        // Non-negative floats sort the same way as their bits.
+        self.0.fetch_max(peak.abs().to_bits(), Relaxed);
+    }
+
+    pub fn take(&self) -> f32 {
+        f32::from_bits(self.0.swap(0, Relaxed))
+    }
+}
+
+struct Shared {
+    gain: AtomicF32,
+    muted: AtomicBool,
+    source_rate: AtomicU32,
+}
+
+impl Shared {
+    fn effective_gain(&self) -> f32 {
+        if self.muted.load(Relaxed) {
+            0.0
+        } else {
+            self.gain.load()
+        }
+    }
+}
+
+/// Changes a link's gain and mute while audio is running.
+pub struct LinkControl(Arc<Shared>);
+
+impl LinkControl {
+    pub fn set(&self, gain: f32, muted: bool) {
+        self.0.gain.store(gain);
+        self.0.muted.store(muted, Relaxed);
+    }
+}
+
+/// The capture thread's end.
+pub struct LinkWriter {
+    ring: Producer<Frame>,
+    shared: Arc<Shared>,
+}
+
+/// The output thread's end.
+pub struct LinkReader {
+    ring: Consumer<Frame>,
+    shared: Arc<Shared>,
+    resampler: Resampler,
+    last_gain: f32,
+}
+
+pub fn link(gain: f32, muted: bool) -> (LinkControl, LinkWriter, LinkReader) {
+    let (producer, consumer) = RingBuffer::new(LINK_CAPACITY);
+    let shared = Arc::new(Shared {
+        gain: AtomicF32::new(gain),
+        muted: AtomicBool::new(muted),
+        source_rate: AtomicU32::new(0),
+    });
+    let reader = LinkReader {
+        ring: consumer,
+        last_gain: shared.effective_gain(),
+        shared: shared.clone(),
+        resampler: Resampler::default(),
+    };
+    let writer = LinkWriter {
+        ring: producer,
+        shared: shared.clone(),
+    };
+    (LinkControl(shared), writer, reader)
+}
+
+impl LinkWriter {
+    /// Stores interleaved samples and returns how many frames fitted. The rest are dropped.
+    pub fn push(&mut self, samples: &[f32], format: AudioFormat) -> usize {
+        if !format.is_valid() {
+            return 0;
+        }
+        self.shared.source_rate.store(format.sample_rate, Relaxed);
+        let frames = samples.len() / format.channels as usize;
+        let chunk = match self.ring.write_chunk_uninit(frames) {
+            Ok(chunk) => chunk,
+            Err(ChunkError::TooFewSlots(free)) => match self.ring.write_chunk_uninit(free) {
+                Ok(chunk) => chunk,
+                Err(_) => return 0,
+            },
+        };
+        chunk.fill_from_iter(stereo_frames(samples, format.channels))
+    }
+}
+
+impl LinkReader {
+    /// Adds this link's audio to `out`. Audio more than 1/12 of a second behind is dropped to limit the delay.
+    pub fn mix_into(&mut self, out: &mut [f32], format: AudioFormat) {
+        let rate = self.shared.source_rate.load(Relaxed);
+        let backlog = self.ring.slots();
+        let excess = backlog.saturating_sub(rate as usize / 12);
+        if excess > 0 && rate > 0 {
+            if let Ok(chunk) = self.ring.read_chunk(excess) {
+                chunk.commit_all();
+            }
+        }
+
+        let gain = self.shared.effective_gain();
+        let Ok(chunk) = self.ring.read_chunk(self.ring.slots()) else {
+            return;
+        };
+        let mut used = 0;
+        let (first, second) = chunk.as_slices();
+        let frames = first.iter().chain(second).inspect(|_| used += 1).copied();
+        self.resampler
+            .mix_into(frames, rate, out, format, (self.last_gain, gain));
+        chunk.commit(used);
+        self.last_gain = gain;
+    }
+}

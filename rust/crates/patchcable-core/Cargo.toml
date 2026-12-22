@@ -1,0 +1,15 @@
+[package]
+name = "patchcable-core"
+description = "PatchCable's routing, presets and mixing, with no operating system code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+rtrb = "0.3"
+
+[lints]
+workspace = true
