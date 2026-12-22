@@ -32,16 +32,17 @@ mod trial {
     use patchcable_core::mixer::peak;
 
     type Result<T> = std::result::Result<T, Box<dyn Error>>;
-    const RATE: u32 = 48_000;
+    const RATE: u32 = 16_000;
     const LEVEL: f32 = 0.05;
 
     /// Stops the tone when the trial ends, however it ends.
-    struct Player(Child);
+    struct Player(Child, PathBuf);
 
     impl Drop for Player {
         fn drop(&mut self) {
             let _ = self.0.kill();
             let _ = self.0.wait();
+            let _ = std::fs::remove_file(&self.1);
         }
     }
 
@@ -49,7 +50,8 @@ mod trial {
     fn play(name: &str, silence: u32, tone: u32) -> Result<Player> {
         let path: PathBuf = std::env::temp_dir().join(name);
         write_wav(&path, silence * RATE, tone * RATE)?;
-        Ok(Player(Command::new("/usr/bin/afplay").arg(path).spawn()?))
+        let child = Command::new("/usr/bin/afplay").arg(&path).spawn()?;
+        Ok(Player(child, path))
     }
 
     fn write_wav(path: &Path, silence: u32, tone: u32) -> std::io::Result<()> {
@@ -58,19 +60,16 @@ mod trial {
             let level = if i < silence { 0.0 } else { LEVEL };
             (phase.sin() as f32 * level * 32767.0) as i16
         });
-        let data: Vec<u8> = samples
-            .flat_map(|s| [s, s])
-            .flat_map(i16::to_le_bytes)
-            .collect();
+        let data: Vec<u8> = samples.flat_map(i16::to_le_bytes).collect();
         let size = data.len() as u32;
         let mut file = Vec::with_capacity(data.len() + 44);
         file.extend(b"RIFF");
         file.extend((size + 36).to_le_bytes());
         file.extend(b"WAVEfmt ");
         file.extend(16u32.to_le_bytes());
-        file.extend([1u16, 2].map(u16::to_le_bytes).concat());
-        file.extend([RATE, RATE * 4].map(u32::to_le_bytes).concat());
-        file.extend([4u16, 16].map(u16::to_le_bytes).concat());
+        file.extend([1u16, 1].map(u16::to_le_bytes).concat());
+        file.extend([RATE, RATE * 2].map(u32::to_le_bytes).concat());
+        file.extend([2u16, 16].map(u16::to_le_bytes).concat());
         file.extend(b"data");
         file.extend(size.to_le_bytes());
         file.extend(data);
@@ -124,7 +123,7 @@ mod trial {
         println!("## Apps playing: {:?}", names(&mut backend)?);
 
         println!("## Capture and silence");
-        let player = play("patchcable-trial-tone.wav", 0, 180)?;
+        let player = play("patchcable-trial-tone.wav", 0, 600)?;
         println!("tone on, heard directly");
         sleep(Duration::from_secs(2));
         println!(
@@ -141,9 +140,11 @@ mod trial {
         );
         let waiting = Instant::now();
         while heard.take_peak() < LEVEL / 2.0 {
-            if waiting.elapsed() > Duration::from_secs(90) {
+            if waiting.elapsed() > Duration::from_secs(300) {
                 println!("{} blocks, all silent", heard.blocks.load(Relaxed));
-                return Err("no sound captured in 90 s, so permission is probably missing".into());
+                return Err(
+                    "no sound captured in 5 minutes, so permission is probably missing".into(),
+                );
             }
             sleep(Duration::from_millis(100));
         }

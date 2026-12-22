@@ -20,12 +20,13 @@ open -W --stdout /tmp/trial.txt "target/macos/PatchCable Trial.app"
 
 | File in `src` | What it does |
 | :--- | :--- |
-| `macos/mod.rs` | `CoreAudioBackend`, which implements `AudioBackend` |
+| `macos/mod.rs` | `CoreAudioBackend`, which implements `AudioBackend` and sends requests to a worker thread |
+| `macos/system.rs` | Runs on the worker thread: lists devices and apps, opens streams |
 | `macos/tap.rs` | Captures and silences an app |
 | `macos/stream.rs` | Runs a callback on a device's audio thread |
 | `macos/processes.rs` | Lists processes that use audio, and groups helpers under their app |
 | `macos/property.rs` | Reads and writes Core Audio properties |
-| `buffers.rs`, `names.rs` | Helpers with no operating system code, tested on any system |
+| `buffers.rs`, `gate.rs`, `names.rs` | Helpers with no operating system code, tested on any system |
 
 ## How macOS differs
 
@@ -36,6 +37,8 @@ open -W --stdout /tmp/trial.txt "target/macos/PatchCable Trial.app"
 
 ## Rules
 
+- Call Core Audio only from the worker thread. While the permission prompt is open, Core Audio calls can block for over a minute and would freeze the window.
+- If an open takes longer than `PATIENCE`, the engine gets a stream that is still opening. A later failure is not reported.
 - `io_proc` in `stream.rs` runs on a real-time thread. Follow the audio thread rules in `crates/patchcable-core/AGENTS.md`.
 - Every `unsafe` block needs a `// SAFETY:` comment that says why it is correct.
 - Leave devices whose id starts with `AGGREGATE_PREFIX` out of lists. They are PatchCable's own.

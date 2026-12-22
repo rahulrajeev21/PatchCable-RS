@@ -1,4 +1,9 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::thread;
+
 use patchcable_audio::buffers::{deinterleave, interleave};
+use patchcable_audio::gate::Gate;
 use patchcable_audio::names::{app_name, status};
 
 #[test]
@@ -36,4 +41,28 @@ fn channels_survive_a_round_trip_in_pieces() {
         at += piece.len();
     });
     assert_eq!((l, r), (left, right));
+}
+
+#[test]
+fn nothing_runs_after_a_gate_closes() {
+    let runs = Arc::new(AtomicU32::new(0));
+    let gate = Arc::new(Gate::new(runs.clone()));
+    let audio = gate.clone();
+    let thread = thread::spawn(move || {
+        while audio.is_open() {
+            audio.run(|runs| {
+                runs.fetch_add(1, Relaxed);
+            });
+        }
+        audio.run(|runs| {
+            runs.fetch_add(1000, Relaxed);
+        });
+    });
+    while runs.load(Relaxed) < 100 {
+        thread::yield_now();
+    }
+    gate.close();
+    let count = runs.load(Relaxed);
+    thread.join().unwrap();
+    assert_eq!(runs.load(Relaxed), count);
 }
