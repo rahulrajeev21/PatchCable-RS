@@ -1,114 +1,66 @@
 # AGENTS.md
 
-PatchCable is a Windows audio patchbay written in Odin. The user drags cables between audio sources (apps, microphones) and destinations (speakers, virtual buses). There are no third-party dependencies.
+PatchCable is an audio patchbay written in Rust. The user drags cables from sources (apps, microphones) to destinations (speakers, virtual devices). It is a prototype: the window shows made-up devices and plays no sound yet.
 
 ## Read this first
 
-Before you edit a file, read the `AGENTS.md` for its folder:
+Before you edit a file, read the `AGENTS.md` for its crate:
 
 | You are editing | Also read |
 | :--- | :--- |
-| `src/core/` | `src/core/AGENTS.md` |
-| `src/platform/` or `src/platform/win32/` | `src/platform/AGENTS.md` |
-| `tests/` | `tests/AGENTS.md` |
+| `crates/patchcable-core/` | `crates/patchcable-core/AGENTS.md` |
+| `crates/patchcable-app/` | `crates/patchcable-app/AGENTS.md` |
 
 ## Workflow
 
-1. Search for the name you want to change: `git grep -n "name"`. Read the whole procedure and its callers.
+1. Search for the name you want to change: `git grep -n "name"`. Read the whole function and its callers.
 2. Make the smallest change that does the task. Do not rename, reformat, or tidy other code.
 3. Run the checks below. Fix the first error, then run them again.
 4. Report which checks you ran and their result. If you could not run one, say so.
 
 ## Checks
 
-Run every command from the repository root.
-
-On any OS:
+Run these from the repository root, in this order:
 
 ```sh
-odin check src -target:windows_amd64
-odin check tests/win32 -no-entry-point -target:windows_amd64
-odin test tests/core
-odin test tests/platform
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cargo test
 ```
 
-`odin check` prints nothing when it succeeds. `-target:windows_amd64` is required on macOS and Linux: without it, `src` does not compile there.
-
-On Windows only:
-
-```bat
-build.bat
-build.bat test
-```
-
-- `build.bat` makes `build\debug\PatchCable.exe`. It needs Odin, the Windows SDK, and MSVC.
-- `build.bat test` runs all three test folders. `tests/win32` needs a real Windows machine with audio.
-- A misspelled argument to `build.bat` runs a debug build. It does not show an error.
-
-On macOS and Linux you cannot build or run the app. Say that the change was not tested on Windows.
+- For one crate, add `-p patchcable-core` or `-p patchcable-app` to `cargo clippy` or `cargo test`.
+- For one test: `cargo test -p patchcable-core preset_round_trip`. If it says `0 passed` everywhere, the name is wrong. That is not a pass.
+- To open the window: `cargo run --release`.
 
 ## Where things are
 
 | Path | Contents |
 | :--- | :--- |
-| `src/main.odin` | Startup, main loop, preset file, handling of each `UI_Action` |
-| `src/core/graph.odin` | Nodes, cables, preset text format |
-| `src/core/engine.odin` | Opens streams and moves audio from sources to destinations |
-| `src/core/mixer.odin` | Gain, resampling, peak level, clamping |
-| `src/core/ring_buffer.odin` | Lock-free buffer between two audio threads |
-| `src/core/ui.odin` | Layout, mouse and keyboard handling, drawing of the window |
-| `src/core/renderer.odin` | Pixels, rectangles, cables, 5x7 font |
-| `src/platform/platform.odin` | Shared types and the `Audio_Backend` interface |
-| `src/platform/log.odin` | Logger |
-| `src/platform/win32/win32_audio.odin` | WASAPI audio backend |
-| `src/platform/win32/win32_wasapi_com.odin` | Windows COM declarations |
-| `src/platform/win32/win32_window.odin` | Window, input, system tray |
-| `src/platform/win32/win32_crash.odin` | Crash reports |
+| `crates/patchcable-core/src/graph.rs` | Nodes (devices and apps) and cables |
+| `crates/patchcable-core/src/preset.rs` | Saving and loading cables as text |
+| `crates/patchcable-core/src/engine.rs` | Opens and closes audio streams to match the cables |
+| `crates/patchcable-core/src/link.rs` | Carries one cable's audio between two threads |
+| `crates/patchcable-core/src/mixer.rs` | Sample-rate conversion, gain, peak level, clamping |
+| `crates/patchcable-core/src/backend.rs` | The `AudioBackend` trait that each operating system implements |
+| `crates/patchcable-app/src/app.rs` | Window state, messages, header, footer |
+| `crates/patchcable-app/src/patchbay.rs` | Draws cards and cables, handles the mouse |
+| `crates/patchcable-app/src/layout.rs` | Positions of cards and cables |
+| `crates/patchcable-app/src/demo.rs` | The made-up devices and apps |
 
 ## Rules
 
-1. Only `src/main.odin`, `src/platform/win32/`, and `tests/win32/` may use Windows APIs. `src/core/` must not import `platform/win32` or `core:sys/windows`.
-2. `src/core/` calls the operating system through `plat.Audio_Backend`.
-3. Do not add dependencies.
-4. Do not commit `build/`, `logs/`, `*.exe`, or `*.preset`.
-5. If you change a control or shortcut, update the table in `README.md` and the `rows` list in `src/core/ui.odin`.
+1. `patchcable-core` must not contain operating system code or `unsafe`, and must not depend on another crate in this repository.
+2. The core reaches the operating system only through `AudioBackend`.
+3. Do not add a dependency unless the task asks for one.
+4. Do not add GitHub Actions or other CI. Builds and tests run locally.
+5. Do not commit `target/` or built programs. Commit `Cargo.lock` when it changes.
+6. Keep the copyright notice in `LICENSE`.
+7. If you change a control, update the table in `README.md`.
 
-## Odin syntax
+## Style
 
-Odin is not Go, Rust, or C. Copy the style of nearby code.
-
-```odin
-MAX_THINGS :: 64                             // constant
-count := 0                                   // new variable
-count = 1                                    // assign
-add :: proc(a: int, b: int) -> int {         // procedure
-	return a + b
-}
-for i in 0 ..< MAX_THINGS {}                 // 0 to 63
-label := count > 0 ? "some" : "none"         // ternary
-node: ^Node = nil                            // pointer; read the value with node^
-fields := node.name_len                      // pointer fields use a dot
-cable, ok := connect_cable(sb, a_id, b_id)   // several results
-defer free(thing)                            // runs at end of scope
-```
-
-- There are no methods, classes, exceptions, or `while`. Use `for condition {}`.
-- Indent with tabs. Types are `Ada_Case`, procedures and variables are `snake_case`, constants are `UPPER_CASE`.
-- Mark helpers used in one file with `@(private="file")`.
-- The code has no comments. Use clear names. Add a comment only for a reason the code cannot show.
-- File calls in `core:os` return an error. Test it with `err == nil`, as `src/main.odin` does.
-- Do not guess a library procedure. Search the folder that `odin root` prints, in `core/`.
-
-## Memory
-
-- `context.temp_allocator` is cleared at the start of every frame. `fmt.tprintf` uses it. Never keep that text in a struct.
-- Store text in a fixed buffer plus a length: write with `plat.copy_str_to_buf`, read with `plat.buf_to_str`.
-- `core.Audio_Engine` is about 4 MB. Create it with `new`. Never put it in a local variable.
-
-## Debugging
-
-The app has no console. Use `plat.log_info`, `plat.log_warn`, or `plat.log_error`.
-
-- Debug build: `build\debug\logs\patchcable.log`
-- Release build: `%LOCALAPPDATA%\PatchCable\logs\patchcable.log`
-- Crash reports are in the same `logs` folder.
+- Do not use `unwrap`, `expect`, or `panic!` outside tests. Handle the `None` or `Err`, or return it.
+- Do not silence a compiler or clippy warning with `#[allow]`. Fix its cause.
+- Comment only what the code cannot show, such as a reason or a rule.
+- Do not guess a library function. Run `cargo doc --no-deps -p rtrb` or search the crate's source in `~/.cargo/registry/src/`.
+- When you fix a bug, first add a test that fails, then fix the code. Do not weaken, skip, or delete a test to make it pass.

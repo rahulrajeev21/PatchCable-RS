@@ -72,7 +72,7 @@ fn clamps() {
     assert_eq!(buf, [0.8, 1.0, -1.0, -0.4]);
 }
 
-/// The Odin engine loses one or two frames per block here, which is heard as clicks.
+/// Losing even one frame per block is heard as clicks.
 #[test]
 fn different_rates_join_up_between_blocks() {
     for (src_rate, out_rate) in [(44_100u32, 48_000u32), (48_000, 44_100), (96_000, 48_000)] {

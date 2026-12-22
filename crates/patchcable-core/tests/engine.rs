@@ -234,7 +234,7 @@ fn silent_chrome_to_obs_and_vlc_to_speakers() {
     assert_eq!(rig.mock.targets(), ["headphones", "pid:4000"]);
 }
 
-/// The Odin engine reopens every stream for each of these.
+/// Other audio must keep playing through all of these.
 #[test]
 fn changes_do_not_reopen_other_streams() {
     let mut rig = Rig::new();
@@ -278,7 +278,7 @@ fn changes_do_not_reopen_other_streams() {
     assert!((rig.mock.render("headphones", 480, STEREO)[900] - 0.2).abs() < 1e-6);
 }
 
-/// The Odin engine leaves the app playing straight to the output here.
+/// Otherwise the app would still be heard through its own output.
 #[test]
 fn muted_or_adjusted_app_is_silenced() {
     let mut rig = Rig::new();
@@ -328,7 +328,6 @@ fn reports_an_app_that_cannot_be_silenced() {
     ));
 }
 
-/// The Odin engine never restores an app's output.
 #[test]
 fn app_output_is_restored() {
     let mut rig = Rig::new();

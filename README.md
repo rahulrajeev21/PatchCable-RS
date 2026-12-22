@@ -1,41 +1,50 @@
 # PatchCable
 
-A lightweight wired audio patchbay built in Odin. Plug cables between hardware inputs, running applications, hardware outputs, and virtual audio buses.
+An audio patchbay with cables you can see. Plug microphones, apps, speakers and virtual devices into each other.
 
-![PatchCable](assets/screenshot.png)
+![PatchCable's window, with cables between apps, a microphone and outputs](assets/screenshot.png)
 
-## Features
+This is an independent Rust version of [PatchCable by Jishnu Girish](https://github.com/codeHeavy/PatchCable).
 
-- Route any audio input device to any output device.
-- Route individual applications to different output devices.
+**It is a prototype.** The routing engine works, but the devices and apps in the window are made up, and it plays no
+sound yet. macOS audio comes first, then Linux and Windows.
 
-## Supported Platforms
+## Run it
 
-- Windows 10 and Windows 11.
+You need [Rust](https://rustup.rs) 1.88 or newer.
+
+```sh
+cargo run --release
+```
+
+Leave out `--release` and drawing can be slow on a computer without a usable graphics card.
 
 ## Controls
 
 | Action | Control |
 | :--- | :--- |
-| Plug a cable | Left-drag from a Source jack to a Destination jack (or vice versa) |
-| Unplug a cable | Right-click a cable |
-| Unplug all cables on a device/app | Right-click the device/app card |
-| Mute / unmute cable | Left-click a cable |
-| Adjust cable gain (0% - 200%) | Hover a cable and scroll the mouse wheel |
-| Scroll device lists | Scroll over the Left or Right rack |
-| Refresh devices & apps | `F5`, `R`, or **REFRESH** |
-| Save / Load preset | `Ctrl+S` / `Ctrl+L` or **SAVE** / **LOAD** |
-| Controls help overlay | `F1`, `H`, or **HELP** (`Esc` to close) |
-| Minimize to system tray | **TRAY** (click tray icon to restore, right-click for menu) |
+| Plug in a cable | Drag from one jack to another, in either direction |
+| Unplug a cable | Right-click the cable |
+| Unplug everything from a device or app | Right-click its card |
+| Mute or unmute a cable | Click the cable |
+| Change a cable's gain, from 0% to 200% | Scroll over the cable |
+| Scroll a list of devices | Scroll over that side |
 
-## Building
+## Code
 
-Requires [Odin](https://odin-lang.org/) and Visual Studio Build Tools (Windows SDK + MSVC).
+| Folder | What it holds |
+| :--- | :--- |
+| `crates/patchcable-core` | Routing, presets and mixing, with no operating system code |
+| `crates/patchcable-app` | The window, built with [iced](https://github.com/iced-rs/iced) |
 
-```bat
-build.bat              # Debug build   -> build\debug\PatchCable.exe
-build.bat release      # Release build -> build\release\PatchCable.exe
-build.bat run          # Build and run debug
-build.bat run-release  # Build and run release
-build.bat test         # Run all tests (tests\platform, tests\core, tests\win32)
+Everything is built and tested locally:
+
+```sh
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
