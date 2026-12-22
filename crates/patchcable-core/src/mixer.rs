@@ -38,6 +38,8 @@ pub struct Resampler {
     around: Option<(Frame, Frame)>,
     /// Where the next output frame falls between them: 0 is the first, 1 is the second.
     position: f64,
+    /// How much faster than normal to use up the source: 0.001 is 0.1%. Changing it does not cause clicks.
+    pub correction: f64,
 }
 
 impl Resampler {
@@ -55,14 +57,16 @@ impl Resampler {
         if source_rate == 0 || !out_format.is_valid() {
             return 0;
         }
-        let same_rate = source_rate == out_format.sample_rate;
         let step = f64::from(source_rate) / f64::from(out_format.sample_rate);
+        let step = step * (1.0 + self.correction);
+        // Once it has started between frames, it has to continue there.
+        let copy = step == 1.0 && self.around.is_none();
         let channels = out_format.channels as usize;
         let gain_step = (gain.1 - gain.0) / (out.len() / channels).max(1) as f32;
 
         let mut written = 0;
         for out_frame in out.chunks_exact_mut(channels) {
-            let next = if same_rate {
+            let next = if copy {
                 source.next()
             } else {
                 self.next_frame(&mut source, step)

@@ -219,6 +219,22 @@ fn mic_to_headphones() {
 }
 
 #[test]
+fn meters_go_to_zero_when_unplugged() {
+    let mut rig = Rig::new();
+    let cable = rig.plug("mic", "headphones");
+    rig.mock.capture("mic", &[0.6; 441], MONO_44);
+    rig.mock.render("headphones", 470, STEREO);
+    rig.sync();
+
+    rig.board.disconnect(cable);
+    rig.sync();
+    for name in ["mic", "headphones"] {
+        let level = rig.board.node(rig.node(name)).unwrap().peak_level;
+        assert_eq!(level, 0.0, "{name}");
+    }
+}
+
+#[test]
 fn silent_chrome_to_obs_and_vlc_to_speakers() {
     let mut rig = Rig::new();
     rig.plug("vlc", "speakers");

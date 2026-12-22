@@ -6,6 +6,7 @@ use iced::{Event, Fill, Point, Size};
 use iced_test::Simulator;
 
 use patchcable_app::app::{App, Message};
+use patchcable_app::demo::DemoBackend;
 use patchcable_app::layout::{Layout, Scroll};
 use patchcable_app::patchbay::Patchbay;
 use patchcable_core::graph::NodeSide;
@@ -13,7 +14,7 @@ use patchcable_core::graph::NodeSide;
 const SIZE: Size = Size::new(960.0, 500.0);
 
 /// Moves to each point in turn, sends its events to the canvas, and applies what comes back.
-fn mouse(app: &mut App, steps: &[(Point, Mouse)]) -> Vec<Message> {
+fn mouse(app: &mut App<DemoBackend>, steps: &[(Point, Mouse)]) -> Vec<Message> {
     let patchbay = Patchbay { board: &app.board };
     let element = canvas(patchbay).width(Fill).height(Fill);
     let mut simulator: Simulator<'_, Message> =
@@ -24,12 +25,12 @@ fn mouse(app: &mut App, steps: &[(Point, Mouse)]) -> Vec<Message> {
     }
     let messages: Vec<_> = simulator.into_messages().collect();
     for message in &messages {
-        app.update(message.clone());
+        let _ = app.update(message.clone());
     }
     messages
 }
 
-fn jack(app: &App, name: &str, side: NodeSide) -> Point {
+fn jack(app: &App<DemoBackend>, name: &str, side: NodeSide) -> Point {
     let node = app.board.node_by_name(name, side).unwrap().id;
     Layout::new(&app.board, SIZE, Scroll::default())
         .card(node)
@@ -37,7 +38,7 @@ fn jack(app: &App, name: &str, side: NodeSide) -> Point {
         .jack
 }
 
-fn drag(app: &mut App, from: Point, to: Point) {
+fn drag(app: &mut App<DemoBackend>, from: Point, to: Point) {
     mouse(
         app,
         &[
@@ -48,7 +49,7 @@ fn drag(app: &mut App, from: Point, to: Point) {
     );
 }
 
-fn middle_of_cable(app: &App) -> Point {
+fn middle_of_cable(app: &App<DemoBackend>) -> Point {
     let layout = Layout::new(&app.board, SIZE, Scroll::default());
     layout.curve(&app.board.cables()[0]).unwrap().at(0.5)
 }
@@ -58,7 +59,7 @@ const SPEAKERS: &str = "Speakers (HD Audio)";
 
 #[test]
 fn drag_to_plug_then_use_the_cable() {
-    let mut app = App::new();
+    let mut app = App::new(DemoBackend::default(), None);
     let mic = jack(&app, MIC, NodeSide::Source);
     let speakers = jack(&app, SPEAKERS, NodeSide::Destination);
     drag(&mut app, mic, speakers);
@@ -85,7 +86,7 @@ fn drag_to_plug_then_use_the_cable() {
 
 #[test]
 fn plugging_works_backwards_but_not_between_two_sources() {
-    let mut app = App::new();
+    let mut app = App::new(DemoBackend::default(), None);
     let mic = jack(&app, MIC, NodeSide::Source);
     let browser = jack(&app, "Browser", NodeSide::Source);
     let speakers = jack(&app, SPEAKERS, NodeSide::Destination);
@@ -102,7 +103,7 @@ fn plugging_works_backwards_but_not_between_two_sources() {
 
 #[test]
 fn clear_button() {
-    let mut app = App::new();
+    let mut app = App::new(DemoBackend::default(), None);
     let mic = jack(&app, MIC, NodeSide::Source);
     let speakers = jack(&app, SPEAKERS, NodeSide::Destination);
     drag(&mut app, mic, speakers);
@@ -111,13 +112,13 @@ fn clear_button() {
     simulator.click("Clear cables").unwrap();
     let messages: Vec<_> = simulator.into_messages().collect();
     assert_eq!(messages, [Message::ClearCables]);
-    app.update(Message::ClearCables);
+    let _ = app.update(Message::ClearCables);
     assert!(app.board.cables().is_empty());
 }
 
 #[test]
 fn scrolling_stops_at_the_content() {
-    let app = App::new();
+    let app = App::new(DemoBackend::default(), None);
     let far = Scroll {
         sources: 9999.0,
         dests: -50.0,
