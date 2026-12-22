@@ -1,6 +1,6 @@
 # AGENTS.md
 
-PatchCable is an audio patchbay written in Rust. The user drags cables from sources (apps, microphones) to destinations (speakers, virtual devices). It is a prototype: the window shows made-up devices and plays no sound yet.
+PatchCable is an audio patchbay written in Rust. The user drags cables from sources (apps, microphones) to destinations (speakers, virtual devices). Real audio works on macOS only. On other systems the window shows made-up devices and plays no sound.
 
 ## Read this first
 
@@ -10,6 +10,7 @@ Before you edit a file, read the `AGENTS.md` for its crate:
 | :--- | :--- |
 | `crates/patchcable-core/` | `crates/patchcable-core/AGENTS.md` |
 | `crates/patchcable-app/` | `crates/patchcable-app/AGENTS.md` |
+| `crates/patchcable-audio/` | `crates/patchcable-audio/AGENTS.md` |
 
 ## Workflow
 
@@ -30,7 +31,8 @@ cargo test
 
 - For one crate, add `-p patchcable-core` or `-p patchcable-app` to `cargo clippy` or `cargo test`.
 - For one test: `cargo test -p patchcable-core preset_round_trip`. If it says `0 passed` everywhere, the name is wrong. That is not a pass.
-- To open the window: `cargo run --release`.
+- To open the window with made-up devices: `cargo run --release -- --demo`.
+- To build the Mac app: `scripts/macos-app.sh`.
 
 ## Where things are
 
@@ -42,10 +44,12 @@ cargo test
 | `crates/patchcable-core/src/link.rs` | Carries one cable's audio between two threads |
 | `crates/patchcable-core/src/mixer.rs` | Sample-rate conversion, gain, peak level, clamping |
 | `crates/patchcable-core/src/backend.rs` | The `AudioBackend` trait that each operating system implements |
+| `crates/patchcable-audio/src/macos/` | Core Audio backend for macOS |
 | `crates/patchcable-app/src/app.rs` | Window state, messages, header, footer |
 | `crates/patchcable-app/src/patchbay.rs` | Draws cards and cables, handles the mouse |
 | `crates/patchcable-app/src/layout.rs` | Positions of cards and cables |
 | `crates/patchcable-app/src/demo.rs` | The made-up devices and apps |
+| `scripts/macos-app.sh` | Builds the Mac app |
 
 ## Rules
 

@@ -1,14 +1,14 @@
 //! The window's state, and everything around the patchbay canvas.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use iced::widget::{button, canvas, column, container, row, space, text};
 use iced::{Element, Fill, Subscription, Theme, color};
 
+use patchcable_core::backend::AudioBackend;
 use patchcable_core::engine::{Engine, Issue};
 use patchcable_core::graph::{Cable, CableId, NodeId, Switchboard};
 
-use crate::demo::DemoBackend;
 use crate::patchbay::Patchbay;
 
 const HINT: &str = "Drag between jacks to plug in. On a cable: click to mute, scroll for gain, right-click to unplug.";
@@ -24,23 +24,22 @@ pub enum Message {
     ClearCables,
 }
 
-pub struct App {
+/// How often to ask the system for its devices and apps.
+const REFRESH_EVERY: Duration = Duration::from_secs(1);
+
+pub struct App<B: AudioBackend> {
     pub board: Switchboard,
-    engine: Engine<DemoBackend>,
+    engine: Engine<B>,
+    refreshed: Option<Instant>,
     status: String,
 }
 
-impl Default for App {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl App {
-    pub fn new() -> Self {
+impl<B: AudioBackend> App<B> {
+    pub fn new(backend: B) -> Self {
         let mut app = Self {
             board: Switchboard::new(),
-            engine: Engine::new(DemoBackend::default()),
+            engine: Engine::new(backend),
+            refreshed: None,
             status: HINT.into(),
         };
         app.update(Message::Tick);
@@ -49,8 +48,9 @@ impl App {
 
     pub fn update(&mut self, message: Message) {
         match message {
+            Message::Tick if self.refreshed.is_some_and(|t| t.elapsed() < REFRESH_EVERY) => {}
             Message::Tick => {
-                // The demo's list is free to read. A real backend should be asked less often.
+                self.refreshed = Some(Instant::now());
                 if let Err(error) = self.engine.refresh(&mut self.board) {
                     self.status = format!("Could not list devices: {error}");
                 }

@@ -11,7 +11,9 @@ Check your work: `cargo test -p patchcable-app`, then `cargo run --release` if y
 3. `App::update` changes the state, then calls `engine.sync`.
 4. iced calls `view` again.
 
-`Message::Tick` arrives about 30 times a second and refreshes the devices and meters.
+`Message::Tick` arrives about 30 times a second and refreshes the meters. Once a second it also refreshes the devices and apps.
+
+`App` works with any `AudioBackend`. `main.rs` picks the real one or `DemoBackend`. Tests use `DemoBackend`.
 
 The iced version is pinned to `=0.14.0`, because new versions change its functions. Examples found online are often for another version. Search `~/.cargo/registry/src/*/iced*-0.14*` instead.
 
