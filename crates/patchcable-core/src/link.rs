@@ -9,7 +9,7 @@ use crate::backend::AudioFormat;
 use crate::mixer::{Frame, Resampler, stereo_frames};
 
 /// How many stereo frames a link can hold.
-pub const LINK_CAPACITY: usize = 8192;
+pub const LINK_CAPACITY: usize = 32_768;
 
 /// The most that the speed may change to follow the source, which is too little to hear.
 const MAX_CORRECTION: f64 = 0.003;
@@ -146,31 +146,35 @@ impl LinkReader {
     ///
     /// Two devices never run at exactly the same speed. To avoid gaps, this keeps a small backlog, and plays very
     /// slightly faster or slower to hold it steady. If audio runs out, as when an app pauses, it fades out and
-    /// waits for the backlog to build up again. Audio more than 1/12 of a second behind is dropped.
+    /// waits for the backlog to build up again. Audio more than about 1/12 of a second behind is dropped.
     pub fn mix_into(&mut self, out: &mut [f32], format: AudioFormat) {
         let rate = self.shared.source_rate.load(Relaxed);
         if rate == 0 || !format.is_valid() {
             return;
         }
-        let excess = self.ring.slots().saturating_sub(rate as usize / 12);
-        if excess > 0 {
-            if let Ok(chunk) = self.ring.read_chunk(excess) {
-                chunk.commit_all();
-            }
-        }
-
-        let backlog = self.ring.slots();
         let channels = format.channels as usize;
         let out_frames = out.len() / channels;
         let step = f64::from(rate) / f64::from(format.sample_rate);
         let needed = out_frames as f64 * step;
         let block = f64::from(self.shared.source_block.load(Relaxed));
         // Enough for this block when the next source block is about to arrive, and 2 ms for late threads.
-        let target = needed + block / 2.0 + f64::from(rate) / 500.0;
+        let low = needed + block / 2.0 + f64::from(rate) / 500.0;
+        let high = low + block / 2.0;
+
+        // Nothing is heard yet while starting, so extra delay can be cut. Later, only a long delay is worth a click.
+        let is_starting = self.level.is_none();
+        let limit = (high + block).max(f64::from(rate) / 12.0);
+        let mut backlog = self.ring.slots();
+        if backlog as f64 > if is_starting { high } else { limit } {
+            if let Ok(chunk) = self.ring.read_chunk(backlog - high as usize) {
+                chunk.commit_all();
+            }
+            backlog = self.ring.slots();
+        }
 
         let target_gain = self.shared.effective_gain();
         if self.waiting {
-            if (backlog as f64) < target {
+            if (backlog as f64) < low {
                 return;
             }
             self.waiting = false;
@@ -193,7 +197,7 @@ impl LinkReader {
             gain = 0.0;
         } else {
             let seconds = out_frames as f64 / f64::from(format.sample_rate);
-            self.follow(backlog as f64, target, target + block / 2.0, seconds, rate);
+            self.follow(backlog as f64, low, high, seconds, rate);
         }
         let out = &mut out[..playable * channels];
 
