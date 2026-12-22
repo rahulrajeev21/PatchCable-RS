@@ -43,6 +43,10 @@ These run on real-time audio threads: `CaptureWorker::process`, `RenderWorker::p
 
 Audio samples are interleaved `f32`. A frame is one sample per channel, so `samples = frames * channels`. Inside a link, every frame is stereo.
 
+## Delay between devices
+
+Two devices never run at exactly the same speed. `LinkReader` keeps a small backlog, and changes the playback speed by up to 0.3% to hold it steady. `clocks_that_drift_apart_do_not_click` tests this. When audio runs out, the link fades out and waits, so an app can pause and resume.
+
 ## Change the `AudioBackend` trait (`backend.rs`)
 
 Edit all of these together. The compiler reports any you miss:
@@ -60,7 +64,7 @@ Dropping a backend's `Stream` must stop its callback, and must not return until 
 | :--- | :--- |
 | `tests/graph.rs` | Nodes, cables, presets |
 | `tests/mixer.rs` | Sample rates, gain, channels |
-| `tests/link.rs` | Buffer limits, fades, two threads |
+| `tests/link.rs` | Buffer limits, fades, two threads, clocks that drift |
 | `tests/engine.rs` | Streams and app outputs, with a mock system |
 
 In `tests/engine.rs`, start with `Rig::new()` and plug cables with `rig.plug("mic", "headphones")`. The mock never calls audio callbacks by itself: call `rig.mock.capture(...)`, then `rig.mock.render(...)`.

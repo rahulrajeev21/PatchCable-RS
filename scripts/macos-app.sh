@@ -2,6 +2,9 @@
 # Builds a Mac app in target/macos. macOS only lets a real app ask for permission to capture sound.
 #   scripts/macos-app.sh          builds PatchCable.app
 #   scripts/macos-app.sh trial    builds "PatchCable Trial.app", which checks audio and prints a report
+#
+# After each rebuild, macOS asks for permission again, because the app is not signed by a known developer. To avoid
+# that, set PATCHCABLE_SIGN_AS to the name of a code signing certificate in your keychain.
 set -eu
 cd "$(dirname "$0")/.."
 export MACOSX_DEPLOYMENT_TARGET=14.4
@@ -46,5 +49,5 @@ cat >"$app/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-codesign --force --sign - "$app"
+codesign --force --sign "${PATCHCABLE_SIGN_AS:--}" "$app"
 echo "$PWD/$app"

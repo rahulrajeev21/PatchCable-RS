@@ -1,3 +1,4 @@
+use std::f64::consts::TAU;
 use std::thread;
 
 use patchcable_core::backend::AudioFormat;
@@ -47,14 +48,15 @@ fn gain_changes_are_smooth_and_mute_is_silent() {
 fn two_threads_keep_every_frame_in_order() {
     const TOTAL: u32 = 200_000;
     // At this rate the delay limit is above the capacity, so nothing is dropped on purpose.
-    let format = AudioFormat::new(192_000, 1);
+    let format = AudioFormat::new(192_000, 2);
     let (_, mut writer, mut reader) = link(1.0, false);
 
     let producer = thread::spawn(move || {
         let mut sent = 0;
         while sent < TOTAL {
+            // The left side counts frames. The right side is 1, which shows the gain while audio fades.
             let block: Vec<f32> = (sent..TOTAL.min(sent + 128))
-                .map(|i| (i + 1) as f32)
+                .flat_map(|i| [(i + 1) as f32, 1.0])
                 .collect();
             let pushed = writer.push(&block, format);
             sent += pushed as u32;
@@ -64,18 +66,71 @@ fn two_threads_keep_every_frame_in_order() {
         }
     });
 
-    let mut expected = 1.0;
-    while expected <= TOTAL as f32 {
-        let mut out = [0.0; 100];
+    let mut last = 0.0;
+    loop {
+        let finished = producer.is_finished();
+        let mut out = [0.0; 200];
         reader.mix_into(&mut out, format);
-        // Zeros mean that nothing had arrived yet.
-        for sample in out.into_iter().take_while(|s| *s != 0.0) {
-            assert_eq!(sample, expected);
-            expected += 1.0;
-        }
-        if out[0] == 0.0 {
+        if out == [0.0; 200] {
+            if finished {
+                break;
+            }
             thread::yield_now();
+        }
+        for frame in out.chunks(2).filter(|f| f[1] > 0.0) {
+            // Close to 1 because of speed changes, or 2 across the silent first frame of a fade.
+            let step = frame[0] / frame[1] - last;
+            assert!((0.9..2.1).contains(&step), "{step} after {last}");
+            last += step;
         }
     }
     producer.join().unwrap();
+    assert!(last > (TOTAL - 1000) as f32, "stopped at {last}");
+}
+
+/// Plays a tone for a minute between two devices whose clocks and wake-up times differ a little.
+fn largest_jump(source: u32, dest: u32, drift: f64) -> f32 {
+    const BLOCK: usize = 512;
+    let tone = |frame: usize| (frame as f64 * 440.0 / f64::from(source) * TAU).sin() as f32;
+    let (_, mut writer, mut reader) = link(1.0, false);
+    let source_time = BLOCK as f64 / f64::from(source);
+    let dest_time = BLOCK as f64 / f64::from(dest) * (1.0 + drift);
+    // Up to a millisecond late, in a fixed pattern.
+    let late = |i: usize| (i * 7919 % 1000) as f64 * 1e-6;
+
+    let (mut written, mut read) = (0, 0);
+    let (mut last, mut largest) = (0.0f32, 0.0f32);
+    while read as f64 * dest_time < 60.0 {
+        if written as f64 * source_time + late(written)
+            <= read as f64 * dest_time + late(read + 500)
+        {
+            let start = written * BLOCK;
+            let block: Vec<f32> = (start..start + BLOCK).map(tone).collect();
+            writer.push(&block, AudioFormat::new(source, 1));
+            written += 1;
+        } else {
+            let mut out = [0.0; BLOCK];
+            reader.mix_into(&mut out, AudioFormat::new(dest, 1));
+            read += 1;
+            for sample in out {
+                // Starting up may be uneven.
+                if read as f64 * dest_time > 1.0 {
+                    largest = largest.max((sample - last).abs());
+                }
+                last = sample;
+            }
+        }
+    }
+    largest * dest as f32 / (440.0 * TAU as f32)
+}
+
+/// A jump of 1 is the steepest part of the tone. A click is much larger.
+#[test]
+fn clocks_that_drift_apart_do_not_click() {
+    for (source, dest) in [(48_000, 48_000), (48_000, 44_100), (44_100, 48_000)] {
+        for drift in [-1e-4, 0.0, 1e-4] {
+            let jump = largest_jump(source, dest, drift);
+            assert!(jump < 1.1, "{source} to {dest}, drift {drift}: {jump}");
+        }
+    }
 }
