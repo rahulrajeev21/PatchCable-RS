@@ -1,0 +1,185 @@
+// Hardware parts, drawn with gradients and shadows only. No image files.
+
+export component Screw inherits Rectangle {
+    in property <angle> turn: 20deg;
+    width: 11px; height: 11px; border-radius: 5.5px;
+    background: @conic-gradient(#8b8f96 0deg, #3b3e44 90deg, #9da1a8 180deg, #3b3e44 270deg, #8b8f96 360deg);
+    drop-shadow-blur: 2px; drop-shadow-offset-y: 1px; drop-shadow-color: #000a;
+    Rectangle {
+        width: 8px; height: 1.6px; background: #111317;
+        transform-rotation: root.turn;
+    }
+}
+
+export component Jack inherits Rectangle {
+    in property <bool> lit;
+    width: 54px; height: 54px;
+    // Glow behind the nut while a cable can be dropped here.
+    Rectangle {
+        width: 46px; height: 46px; border-radius: 23px;
+        background: #0b0c0f;
+        drop-shadow-blur: root.lit ? 16px : 5px;
+        drop-shadow-offset-y: root.lit ? 0px : 3px;
+        drop-shadow-color: root.lit ? #38bdf8 : #000c;
+    }
+    Rectangle { // washer
+        width: 46px; height: 46px; border-radius: 23px;
+        background: @conic-gradient(#d9dce1 0deg, #6d7178 50deg, #b9bdc4 100deg, #4a4d53 160deg, #8f939a 215deg, #e8eaee 260deg, #6d7178 310deg, #d9dce1 360deg);
+    }
+    Rectangle {
+        width: 38px; height: 38px; border-radius: 19px;
+        background: @linear-gradient(180deg, #2a2d32 0%, #8d9198 100%);
+    }
+    Rectangle { // threaded collar
+        width: 35px; height: 35px; border-radius: 17.5px;
+        background: @conic-gradient(#f4f5f7 0deg, #7b7f86 45deg, #c9ccd2 120deg, #5b5e65 180deg, #a7abb2 240deg, #ffffff 300deg, #8a8e95 340deg, #f4f5f7 360deg);
+    }
+    Rectangle {
+        width: 25px; height: 25px; border-radius: 12.5px;
+        background: @linear-gradient(180deg, #050506 0%, #3c4046 100%);
+    }
+    Rectangle { // hole
+        width: 22px; height: 22px; border-radius: 11px;
+        background: @radial-gradient(circle, #000000 0%, #030304 60%, #17191d 100%);
+        Rectangle { // contact spring inside
+            x: 5px; y: 13px; width: 12px; height: 2px; border-radius: 1px;
+            background: #b08d3f66;
+        }
+    }
+}
+
+export component Plug inherits Rectangle {
+    in property <color> tint;
+    width: 34px; height: 34px;
+    Rectangle {
+        width: 34px; height: 34px; border-radius: 17px;
+        background: @conic-gradient(#5a5d63 0deg, #1c1e22 70deg, #3f4248 140deg, #131518 200deg, #4a4d53 280deg, #83878e 320deg, #5a5d63 360deg);
+        drop-shadow-blur: 9px; drop-shadow-offset-y: 5px; drop-shadow-color: #000d;
+    }
+    Rectangle {
+        width: 27px; height: 27px; border-radius: 13.5px;
+        background: @linear-gradient(145deg, root.tint.brighter(35%) 0%, root.tint.darker(20%) 45%, root.tint.darker(120%) 100%);
+    }
+    Rectangle {
+        width: 20px; height: 20px; border-radius: 10px;
+        background: @linear-gradient(145deg, #44474d 0%, #0c0d0f 80%);
+    }
+}
+
+export component Meter inherits Rectangle {
+    in property <float> level; // 0 to 1
+    in property <int> segments: 22;
+    height: 9px;
+    background: #08090b; border-radius: 2px;
+    border-width: 1px; border-color: #0008;
+    for i in root.segments: Rectangle {
+        property <bool> on: i / root.segments < root.level;
+        property <color> tint: i / root.segments > 0.86 ? #ff4d5e : i / root.segments > 0.65 ? #ffc53d : #3ddc84;
+        x: 2px + i * (root.width - 4px) / root.segments;
+        y: 2px; height: root.height - 4px;
+        width: (root.width - 4px) / root.segments - 1.5px;
+        border-radius: 1px;
+        background: self.on ? self.tint : self.tint.darker(450%);
+        drop-shadow-blur: self.on ? 5px : 0px;
+        drop-shadow-color: self.on ? self.tint.with-alpha(0.7) : transparent;
+    }
+}
+
+export component Knob inherits Rectangle {
+    in property <float> value; // 0 to 1
+    in property <color> tint: #38bdf8;
+    callback turned(float);   // change
+    callback reset();
+    width: 92px; height: 92px;
+    property <length> c: self.width / 2;
+
+    for i in 25: Rectangle { // ring of lights
+        property <angle> a: 135deg + i / 24 * 270deg;
+        property <bool> on: i / 24 <= root.value + 0.001;
+        width: 4px; height: 4px; border-radius: 2px;
+        x: root.c + 42px * cos(self.a) - 2px;
+        y: root.c + 42px * sin(self.a) - 2px;
+        background: self.on ? root.tint.brighter(30%) : #24272d;
+        drop-shadow-blur: self.on ? 6px : 0px;
+        drop-shadow-color: self.on ? root.tint : transparent;
+    }
+    Rectangle { // skirt
+        width: 68px; height: 68px; border-radius: 34px;
+        background: @linear-gradient(160deg, #4a4e55 0%, #17191d 60%, #0b0c0e 100%);
+        drop-shadow-blur: 16px; drop-shadow-offset-y: 9px; drop-shadow-color: #000e;
+    }
+    Rectangle { // grip, turns with the knob
+        width: 64px; height: 64px; border-radius: 32px;
+        background: #101215;
+        transform-rotation: -135deg + root.value * 270deg;
+        for i in 40: Rectangle {
+            property <angle> a: i * 9deg;
+            width: 2px; height: 6px; border-radius: 1px;
+            x: 32px + 29px * cos(self.a) - 1px;
+            y: 32px + 29px * sin(self.a) - 3px;
+            transform-rotation: self.a + 90deg;
+            background: #4b4f57;
+        }
+    }
+    Rectangle { // bevel
+        width: 53px; height: 53px; border-radius: 26.5px;
+        background: @linear-gradient(170deg, #f3f4f6 0%, #6c7077 45%, #26282c 100%);
+        drop-shadow-blur: 4px; drop-shadow-offset-y: 2px; drop-shadow-color: #000b;
+    }
+    Rectangle { // spun aluminium. The light stays still while the knob turns.
+        width: 50px; height: 50px; border-radius: 25px;
+        background: @conic-gradient(#f2f3f5 0deg, #a2a6ad 28deg, #7d8188 60deg, #b4b8be 95deg, #d6d9dd 120deg, #8a8e95 150deg, #6f737a 180deg, #a2a6ad 208deg, #7d8188 240deg, #b9bdc3 275deg, #e4e6e9 300deg, #a9adb4 330deg, #f2f3f5 360deg);
+    }
+    Rectangle { // pointer
+        width: 50px; height: 50px;
+        transform-rotation: -135deg + root.value * 270deg;
+        Rectangle {
+            y: 3px; width: 4px; height: 16px; border-radius: 2px;
+            background: #14161a;
+            Rectangle { y: 1px; width: 2px; height: 14px; border-radius: 1px; background: root.tint; }
+        }
+    }
+    touch := TouchArea {
+        property <length> last;
+        mouse-cursor: ns-resize;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.last = self.mouse-y; } }
+        moved => { root.turned((self.last - self.mouse-y) / 160px); self.last = self.mouse-y; }
+        double-clicked => { root.reset(); }
+        scroll-event(e) => { root.turned(e.delta-y / 1200px); accept }
+    }
+}
+
+export component LampButton inherits Rectangle {
+    in property <bool> on;
+    in property <string> label;
+    in property <color> tint: #ff4d5e;
+    callback clicked <=> t.clicked;
+    width: 50px; height: 24px; border-radius: 4px;
+    background: #08090b;
+    Rectangle {
+        width: parent.width - 4px; height: parent.height - 4px; border-radius: 3px;
+        background: root.on
+            ? @radial-gradient(circle, root.tint.brighter(60%) 0%, root.tint 60%, root.tint.darker(40%) 100%)
+            : @linear-gradient(180deg, #4b4f57 0%, #2a2d33 100%);
+        drop-shadow-blur: root.on ? 14px : 3px;
+        drop-shadow-color: root.on ? root.tint : #000a;
+        Text { text: root.label; font-size: 10px; font-weight: 700; color: root.on ? #2b0308 : #c9ced8; }
+    }
+    t := TouchArea { }
+}
+
+export component Panel inherits Rectangle {
+    in property <bool> bright;
+    border-radius: 5px;
+    background: root.bright ? @linear-gradient(180deg, #474c56 0%, #343841 50%, #2a2d35 100%) : @linear-gradient(180deg, #3b3f48 0%, #2b2e35 50%, #22252b 100%);
+    drop-shadow-blur: 14px; drop-shadow-offset-y: 6px; drop-shadow-color: #000c;
+    Rectangle { // brushed lines
+        clip: true; border-radius: 5px;
+        for i in 28: Rectangle {
+            y: i * root.height / 28; height: 1px;
+            background: mod(i * 7, 5) < 2 ? #ffffff09 : #00000012;
+        }
+    }
+    Rectangle { border-radius: 5px; border-width: 1px; border-color: #0009; }
+    Rectangle { y: 1px; x: 4px; width: parent.width - 8px; height: 1px; background: #ffffff30; }
+}

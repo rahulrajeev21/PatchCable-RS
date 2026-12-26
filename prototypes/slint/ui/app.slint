@@ -1,0 +1,106 @@
+import { Screw, Jack, Plug, Meter, Knob, LampButton, Panel } from "parts.slint";
+
+export struct NodeView { name: string, detail: string, badge: string, tint: color, level: float,
+    x: length, y: length, w: length, h: length, jack-x: length, jack-y: length, source: bool, target: bool }
+export struct CableView { x1: length, y1: length, ax: length, ay: length, bx: length, by: length, x2: length, y2: length,
+    tint: color, muted: bool, gain: float, level: float, title: string, subtitle: string, hovered: bool }
+
+component Strand inherits Path {
+        in property <CableView> c;
+        in property <length> dy;
+        width: 100%; height: 100%;
+        viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+        stroke-line-cap: round;
+        MoveTo { x: root.c.x1 / 1px; y: (root.c.y1 + root.dy) / 1px; }
+        CubicTo {
+            control-1-x: root.c.ax / 1px; control-1-y: (root.c.ay + root.dy) / 1px;
+            control-2-x: root.c.bx / 1px; control-2-y: (root.c.by + root.dy) / 1px;
+            x: root.c.x2 / 1px; y: (root.c.y2 + root.dy) / 1px;
+        }
+    }
+
+component Cord inherits Rectangle {
+    in property <CableView> c;
+    in property <length> thick: root.c.hovered ? 11px : 9px;
+    property <color> tint: root.c.muted ? #666b75 : root.c.tint;
+    Strand { c: root.c; dy: 13px; stroke: #00000022; stroke-width: root.thick + 9px; }
+    Strand { c: root.c; dy: 10px; stroke: #00000040; stroke-width: root.thick + 3px; }
+    Strand { c: root.c; stroke: root.tint.darker(180%); stroke-width: root.thick; }
+    Strand { c: root.c; dy: -0.6px; stroke: root.tint.darker(45%); stroke-width: root.thick - 2.5px; }
+    Strand { c: root.c; dy: -1.4px; stroke: root.tint; stroke-width: root.thick - 5.5px; }
+    Strand { c: root.c; dy: -2.4px; stroke: #ffffff80; stroke-width: 1.2px; }
+}
+
+export component App inherits Window {
+    title: "PatchCable";
+    preferred-width: 1180px; preferred-height: 760px;
+    background: #121317;
+    in property <[NodeView]> nodes;
+    in property <[CableView]> cables;
+    in property <bool> dragging;
+    in property <CableView> loose;
+    in property <string> status;
+    callback pressed(length, length, bool);
+    callback moved(length, length);
+    callback released(length, length);
+    callback scrolled(length, length, float);
+    callback turn(int, float);
+    callback reset(int);
+    callback mute(int);
+
+    Rectangle { background: @radial-gradient(circle, #2a2c33 0%, #17181c 60%, #0d0e11 100%); }
+
+    for n in root.nodes: Panel {
+        x: n.x; y: n.y; width: n.w; height: n.h; bright: n.target;
+        Screw { x: n.source ? 7px : parent.width - 18px; y: 7px; turn: 35deg; }
+        Screw { x: n.source ? 7px : parent.width - 18px; y: parent.height - 18px; turn: 110deg; }
+        property <length> left: n.source ? 28px : 78px;
+        Rectangle {
+            x: parent.left; y: 13px; width: 44px; height: 16px; border-radius: 2px;
+            background: #0c0d10; border-width: 1px; border-color: n.tint.with-alpha(0.5);
+            Text { text: n.badge; color: n.tint; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
+        }
+        Text { x: parent.left + 52px; y: 11px; text: n.name; color: #eef1f6; font-size: 14px; font-weight: 600; }
+        Text { x: parent.left; y: 35px; text: n.detail; color: #9aa3b2; font-size: 11px; }
+        Meter { x: parent.left; y: 57px; width: parent.width - 106px; level: n.level; }
+    }
+    for n in root.nodes: Jack { x: n.jack-x - 27px; y: n.jack-y - 27px; lit: n.target; }
+
+    // One area for the whole patchbay. Rust decides what is under the mouse, as it does today.
+    TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.pressed(self.mouse-x, self.mouse-y, e.button == PointerEventButton.right); }
+            if (e.kind == PointerEventKind.up) { root.released(self.mouse-x, self.mouse-y); }
+            if (e.kind == PointerEventKind.move) { root.moved(self.mouse-x, self.mouse-y); }
+        }
+        scroll-event(e) => { root.scrolled(self.mouse-x, self.mouse-y, e.delta-y / 1px); accept }
+    }
+
+    for c[i] in root.cables: Panel {
+        x: 24px + i * 232px; y: root.height - 206px; width: 220px; height: 166px;
+        Screw { x: 6px; y: 6px; turn: 15deg; }
+        Screw { x: parent.width - 17px; y: 6px; turn: 75deg; }
+        Rectangle { x: 24px; y: 10px; width: 172px; height: 3px; border-radius: 1.5px; background: c.muted ? #666b75 : c.tint; }
+        Text { x: 24px; y: 20px; width: 172px; text: c.title; font-size: 12px; font-weight: 600; color: #eef1f6; overflow: elide; }
+        Text { x: 24px; y: 36px; width: 172px; text: c.subtitle; font-size: 10px; color: #9aa3b2; overflow: elide; }
+        Knob { x: 14px; y: 56px; value: c.gain / 2; tint: c.muted ? #666b75 : c.tint;
+            turned(d) => { root.turn(i, d * 2); } reset => { root.reset(i); } }
+        Rectangle { x: 124px; y: 66px; width: 74px; height: 28px; border-radius: 3px; background: #07090a; border-width: 1px; border-color: #000;
+            Text { text: round(c.gain * 100) + "%"; font-size: 16px; font-weight: 600; color: c.muted ? #59606b : #9df5c4; } }
+        LampButton { x: 136px; y: 104px; label: "MUTE"; on: c.muted; clicked => { root.mute(i); } }
+        Meter { x: 116px; y: 142px; width: 90px; segments: 14; level: c.level; }
+    }
+
+    for c in root.cables: Plug { x: c.x1 - 17px; y: c.y1 - 17px; tint: c.muted ? #666b75 : c.tint; }
+    for c in root.cables: Plug { x: c.x2 - 17px; y: c.y2 - 17px; tint: c.muted ? #666b75 : c.tint; }
+    for c in root.cables: Cord { width: 100%; height: 100%; c: c; }
+    if root.dragging: Cord { width: 100%; height: 100%; c: root.loose; }
+
+    Rectangle { // header
+        y: 0; height: 52px; background: @linear-gradient(180deg, #30333b 0%, #1d1f25 100%);
+        drop-shadow-blur: 12px; drop-shadow-offset-y: 3px; drop-shadow-color: #000c;
+        Text { x: 24px; text: "PatchCable"; font-size: 20px; font-weight: 700; color: #f1f5f9; }
+        Text { x: parent.width - self.width - 24px; text: "Slint prototype, demo devices"; font-size: 12px; color: #9aa3b2; }
+    }
+    Text { x: 24px; y: root.height - 26px; text: root.status; font-size: 12px; color: #9aa3b2; }
+}
