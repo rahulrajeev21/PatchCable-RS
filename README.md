@@ -43,34 +43,18 @@ cargo run --release -- --demo
 
 Leave out `--release` and drawing can be slow on a computer without a usable graphics card.
 
-## The new window
-
-PatchCable is moving to a new window that looks like audio hardware. It will replace the
-current one. To try it, add `--slint`:
-
-```sh
-open target/macos/PatchCable.app --args --slint   # on a Mac
-cargo run --release -- --slint                     # on Linux
-```
-
-In it you can also:
-
-- Pull a plug out of its jack and put it in another one. The cable keeps its gain and mute. Drop the plug in an empty
-  place to unplug the cable. To add another cable to a jack that is in use, drag from the card beside it.
-- Press `Esc` while you hold a plug to put it back.
-- Turn a cable's knob: drag it up or down, or scroll over it. Double-click it for 100%.
-
 ## Controls
-
-Both windows have these controls.
 
 | Action | Control |
 | :--- | :--- |
-| Plug in a cable | Drag from one jack to another, in either direction |
-| Unplug a cable | Right-click the cable |
+| Plug in a cable | Drag from one card to another, in either direction |
+| Move a cable to another jack | Pull out its plug and drop it on the other card |
+| Put back a plug you are holding | `Esc` |
+| Unplug a cable | Right-click the cable, or drop its plug in an empty place |
 | Unplug everything from a device or app | Right-click its card |
 | Mute or unmute a cable | Click the cable |
-| Change a cable's gain, from 0% to 200% | Scroll over the cable |
+| Change a cable's gain, from 0% to 200% | Scroll over the cable, or turn its knob: drag up or down, or scroll over it |
+| Set a cable's gain to 100% | Double-click its knob |
 | Scroll a list of devices | Scroll over that side |
 | Save the cables | **Save**, or `Ctrl+S` (`Cmd+S` on macOS) |
 | Load the saved cables | **Load**, or `Ctrl+L` (`Cmd+L` on macOS) |
@@ -79,6 +63,9 @@ Both windows have these controls.
 | Bring the window back | Click the icon in the menu bar or tray |
 | Quit while the window is hidden | Right-click the icon, then **Quit** |
 | Show or hide the help | **Help**, `F1` or `H` (`Esc` also closes it) |
+
+A cable keeps its gain and mute when you move it. To add another cable to a jack that is in use, drag from the card
+beside it.
 
 Saved cables are plugged in again when the app starts. The help shows where the file is. The demo devices have their own
 file. On Linux, **Hide window** minimizes the window, because not every desktop has a tray.
@@ -89,7 +76,7 @@ file. On Linux, **Hide window** minimizes the window, because not every desktop 
 | :--- | :--- |
 | `crates/patchcable-core` | Routing, presets and mixing, with no operating system code |
 | `crates/patchcable-audio` | Devices and apps on macOS and Linux |
-| `crates/patchcable-app` | The windows, built with [iced](https://github.com/iced-rs/iced) and [Slint](https://slint.dev) |
+| `crates/patchcable-app` | The window, built with [Slint](https://slint.dev) |
 
 Everything is built and tested locally:
 
@@ -101,7 +88,7 @@ cargo fmt --check
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The new window uses Slint under its
+MIT. See [LICENSE](LICENSE). The window uses Slint under its
 [royalty-free license](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md).
 
 [![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)

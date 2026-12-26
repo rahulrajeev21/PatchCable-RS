@@ -1,4 +1,4 @@
-//! What the app does, whatever draws its window: cables, presets, devices and status messages.
+//! What the app does, apart from its window: cables, presets, devices and status messages.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};

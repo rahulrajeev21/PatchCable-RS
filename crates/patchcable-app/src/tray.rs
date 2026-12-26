@@ -3,13 +3,8 @@
 use std::io::Cursor;
 use std::sync::Arc;
 
-use iced::Subscription;
-use iced::futures::channel::mpsc;
-use iced::futures::{SinkExt, StreamExt};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-
-use crate::app::Message;
 
 const ICON: &[u8] = include_bytes!("../../../assets/tray.png");
 const SHOW: &str = "show";
@@ -71,22 +66,6 @@ pub fn listen(act: impl Fn(Action) + Send + Sync + 'static) {
             act(Action::Show);
         }
     }));
-}
-
-/// The same clicks, as messages for the iced window.
-pub fn events() -> Subscription<Message> {
-    Subscription::run(|| {
-        iced::stream::channel(16, async |mut output: mpsc::Sender<Message>| {
-            let (sender, clicks) = mpsc::unbounded();
-            listen(move |action| {
-                let _ = sender.unbounded_send(match action {
-                    Action::Show => Message::ShowWindow,
-                    Action::Quit => Message::Quit,
-                });
-            });
-            let _ = output.send_all(&mut clicks.map(Ok)).await;
-        })
-    })
 }
 
 fn menu_action(id: &str) -> Option<Action> {

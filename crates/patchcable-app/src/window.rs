@@ -1,4 +1,4 @@
-//! The Slint window: handles the mouse and gives `ui/window.slint` what to draw.
+//! The window: handles the mouse and gives `ui/window.slint` what to draw.
 
 use std::cell::RefCell;
 use std::rc::Rc;

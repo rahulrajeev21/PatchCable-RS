@@ -22,6 +22,13 @@ fn plug_mic_into_speakers(session: &mut Session<DemoBackend>) -> CableId {
     session.board().cables()[0].id
 }
 
+/// A preset file in a folder that does not exist yet.
+fn preset_file(test: &str) -> PathBuf {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
+    let _ = fs::remove_dir_all(&folder);
+    folder.join("test.preset")
+}
+
 #[test]
 fn each_action_says_what_it_did() {
     let mut session = session(None);
@@ -71,9 +78,7 @@ fn saving_needs_a_folder() {
 
 #[test]
 fn a_new_session_starts_with_the_saved_cables() {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("session_presets");
-    let _ = fs::remove_dir_all(&folder);
-    let file = folder.join("test.preset");
+    let file = preset_file("a_new_session_starts_with_the_saved_cables");
 
     let mut first = session(Some(file.clone()));
     let cable = plug_mic_into_speakers(&mut first);
@@ -83,6 +88,37 @@ fn a_new_session_starts_with_the_saved_cables() {
 
     let second = session(Some(file));
     assert_eq!(second.board().cables()[0].gain, 1.5);
+}
+
+#[test]
+fn loading_brings_back_cleared_cables() {
+    let file = preset_file("loading_brings_back_cleared_cables");
+    let mut session = session(Some(file));
+    plug_mic_into_speakers(&mut session);
+    session.save_preset();
+    session.clear_cables();
+    session.load_preset();
+    assert_eq!(session.board().cables().len(), 1);
+}
+
+#[test]
+fn loading_nothing_keeps_the_cables() {
+    let file = preset_file("loading_nothing_keeps_the_cables");
+    let mut session = session(Some(file));
+    plug_mic_into_speakers(&mut session);
+    session.load_preset();
+    assert_eq!(session.status(), "No saved cables yet");
+    assert_eq!(session.board().cables().len(), 1);
+}
+
+#[test]
+fn loading_says_when_a_device_is_missing() {
+    let file = preset_file("loading_says_when_a_device_is_missing");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, "CABLE|Gone|Speakers (HD Audio)|1.000|0\n").unwrap();
+    let session = session(Some(file));
+    let status = "Loaded 0 of 1 cables. The others need a device or app that is not here.";
+    assert_eq!(session.status(), status);
 }
 
 #[test]

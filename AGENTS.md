@@ -32,7 +32,6 @@ cargo test
 - For one crate, add `-p patchcable-core` or `-p patchcable-app` to `cargo clippy` or `cargo test`.
 - For one test: `cargo test -p patchcable-core preset_round_trip`. If it says `0 passed` everywhere, the name is wrong. That is not a pass.
 - To open the window with made-up devices: `cargo run --release -- --demo`.
-- To open the new Slint window: `cargo run --release -- --demo --slint`.
 - To build the Mac app: `scripts/macos-app.sh`.
 - To test Linux audio: `scripts/linux-trial.sh`. `cargo test` lists these tests as `ignored`.
 
@@ -48,17 +47,12 @@ cargo test
 | `crates/patchcable-core/src/backend.rs` | The `AudioBackend` trait that each operating system implements |
 | `crates/patchcable-audio/src/linux/` | PipeWire backend for Linux |
 | `crates/patchcable-audio/src/macos/` | Core Audio backend for macOS |
-| `crates/patchcable-app/src/session.rs` | What the app does: cables, presets, status messages. No iced |
-| `crates/patchcable-app/ui/` | The Slint window: how it looks |
-| `crates/patchcable-app/src/slint_window.rs` | The Slint window: mouse, and what to draw |
-| `crates/patchcable-app/src/rack.rs` | The Slint window: positions of cards, plugs and cables |
-| `crates/patchcable-app/src/app.rs` | The iced window: messages, header, footer |
-| `crates/patchcable-app/src/help.rs` | The help screen |
-| `crates/patchcable-app/src/shortcuts.rs` | Keyboard shortcuts |
+| `crates/patchcable-app/src/session.rs` | What the app does: cables, presets, status messages |
+| `crates/patchcable-app/ui/` | How the window looks, and the help screen |
+| `crates/patchcable-app/src/window.rs` | The mouse, keyboard shortcuts, and what to draw |
+| `crates/patchcable-app/src/rack.rs` | Positions of cards, plugs and cables |
 | `crates/patchcable-app/src/storage.rs` | The folder for saved files |
 | `crates/patchcable-app/src/tray.rs` | The menu bar or tray icon |
-| `crates/patchcable-app/src/patchbay.rs` | Draws cards and cables, handles the mouse |
-| `crates/patchcable-app/src/layout.rs` | Positions of cards and cables |
 | `crates/patchcable-app/src/demo.rs` | The made-up devices and apps |
 | `scripts/linux-trial.sh` | Tests Linux audio against a private copy of PipeWire |
 | `scripts/macos-app.sh` | Builds the Mac app |
@@ -71,7 +65,7 @@ cargo test
 4. Do not add GitHub Actions or other CI. Builds and tests run locally.
 5. Do not commit `target/` or built programs. Commit `Cargo.lock` when it changes.
 6. Keep the copyright notice in `LICENSE`.
-7. If you change a control, update the table in `README.md` and the lists in `crates/patchcable-app/ui/help.slint` and `src/help.rs`.
+7. If you change a control, update the table in `README.md` and the list in `crates/patchcable-app/ui/help.slint`.
 
 ## Style
 

@@ -1,4 +1,4 @@
-//! Where cards, plugs and cables go in the Slint window. Shared by drawing and mouse handling.
+//! Where cards, plugs and cables go in the window. Shared by drawing and mouse handling.
 
 use patchcable_core::graph::{Cable, CableId, NodeId, NodeKind, NodeSide, Switchboard};
 
