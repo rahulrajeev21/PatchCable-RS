@@ -202,6 +202,21 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // `--shots FOLDER` drives the window with mouse events, checks the result, and saves pictures.
     let args: Vec<_> = std::env::args().collect();
+    // `--patched` starts with three cables, to measure processor use.
+    if args.iter().any(|a| a == "--patched") {
+        act(&|s| {
+            for (from, to) in [
+                ("Browser", "Speakers (HD Audio)"),
+                ("Music player", "Kopfhörer (Écouteurs USB)"),
+                ("Microphone (USB Audio)", "CABLE Input (Virtual Cable)"),
+            ] {
+                let id = |name, side| s.board.node_by_name(name, side).map(|n| n.id);
+                if let (Some(from), Some(to)) = (id(from, NodeSide::Source), id(to, NodeSide::Destination)) {
+                    let _ = s.board.connect(from, to);
+                }
+            }
+        });
+    }
     let script = Timer::default();
     if let Some(dir) = args.iter().position(|a| a == "--shots").and_then(|i| args.get(i + 1)).cloned() {
         let (state, weak) = (state.clone(), app.as_weak());
