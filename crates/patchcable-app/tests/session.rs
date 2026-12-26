@@ -84,3 +84,27 @@ fn a_new_session_starts_with_the_saved_cables() {
     let second = session(Some(file));
     assert_eq!(second.board().cables()[0].gain, 1.5);
 }
+
+#[test]
+fn moving_a_cable_says_where_it_went() {
+    let mut session = session(None);
+    let cable = plug_mic_into_speakers(&mut session);
+    let headphones = node(&session, "Kopfhörer (Écouteurs USB)", NodeSide::Destination);
+    session.move_cable(cable, headphones);
+    assert_eq!(
+        session.status(),
+        "Moved a cable to Kopfhörer (Écouteurs USB)"
+    );
+    assert_eq!(session.board().cables()[0].dest, headphones);
+
+    let mic = node(&session, "Microphone (USB Audio)", NodeSide::Source);
+    let speakers = node(&session, "Speakers (HD Audio)", NodeSide::Destination);
+    session.connect(mic, speakers);
+    let second = session.board().cables()[1].id;
+    session.move_cable(second, headphones);
+    assert_eq!(
+        session.status(),
+        "There is already a cable to Kopfhörer (Écouteurs USB)"
+    );
+    assert_eq!(session.board().cables().len(), 2);
+}

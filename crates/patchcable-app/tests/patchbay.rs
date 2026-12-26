@@ -54,7 +54,7 @@ fn drag(app: &mut App<DemoBackend>, from: Point, to: Point) {
 fn middle_of_cable(app: &App<DemoBackend>) -> Point {
     let layout = Layout::new(app.session.board(), SIZE, Scroll::default());
     layout
-        .curve(app.session.board().cables()[0])
+        .curve(&app.session.board().cables()[0])
         .unwrap()
         .at(0.5)
 }

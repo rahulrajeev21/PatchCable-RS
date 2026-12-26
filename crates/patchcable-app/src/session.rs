@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use patchcable_core::backend::AudioBackend;
 use patchcable_core::engine::{Engine, Issue};
-use patchcable_core::graph::{Cable, CableId, NodeId, Switchboard};
+use patchcable_core::graph::{Cable, CableId, ConnectError, NodeId, Switchboard};
 use patchcable_core::preset;
 
 const HINT: &str = "Drag between jacks to plug in. On a cable: click to mute, scroll for gain, right-click to unplug.";
@@ -77,6 +77,20 @@ impl<B: AudioBackend> Session<B> {
     pub fn connect(&mut self, source: NodeId, dest: NodeId) {
         if self.board.connect(source, dest).is_ok() {
             self.status = format!("Patched {} to {}", self.name(source), self.name(dest));
+        }
+        self.sync();
+    }
+
+    /// Moves the end of a cable that is on `to`'s side of the patchbay to `to`.
+    pub fn move_cable(&mut self, cable: CableId, to: NodeId) {
+        match self.board.move_cable(cable, to) {
+            Ok(moved) if moved != cable => {
+                self.status = format!("Moved a cable to {}", self.name(to));
+            }
+            Err(ConnectError::AlreadyConnected(_)) => {
+                self.status = format!("There is already a cable to {}", self.name(to));
+            }
+            _ => {}
         }
         self.sync();
     }

@@ -1,5 +1,5 @@
 use patchcable_core::backend::{AppSessionInfo, AudioFormat, EndpointInfo, EndpointKind};
-use patchcable_core::graph::{ConnectError, NodeSide, Switchboard};
+use patchcable_core::graph::{ConnectError, NodeId, NodeSide, Switchboard};
 use patchcable_core::preset;
 
 fn device(id: &str, name: &str, kind: EndpointKind) -> EndpointInfo {
@@ -19,6 +19,10 @@ fn app(pid: u32, name: &str) -> AppSessionInfo {
         endpoint_id: String::new(),
         peak_level: 0.0,
     }
+}
+
+fn id(board: &Switchboard, name: &str, side: NodeSide) -> NodeId {
+    board.node_by_name(name, side).unwrap().id
 }
 
 #[test]
@@ -56,7 +60,6 @@ fn nodes_that_disappear_lose_their_cables() {
     let spk = device("spk", "Speakers", EndpointKind::HardwareOutput);
     let hp = device("hp", "Headphones", EndpointKind::HardwareOutput);
     board.update_nodes(&[mic.clone(), spk.clone(), hp.clone()], &[]);
-    let id = |b: &Switchboard, name, side| b.node_by_name(name, side).unwrap().id;
     let mic_id = id(&board, "USB Mic", NodeSide::Source);
     let spk_id = id(&board, "Speakers", NodeSide::Destination);
     let hp_id = id(&board, "Headphones", NodeSide::Destination);
@@ -121,4 +124,55 @@ fn preset_skips_bad_lines() {
                 CABLE|vlc.exe|Speakers|NaN|0\r\nCABLE|vlc.exe|Speakers|1.000|0\n";
     assert_eq!(preset::load(&mut board, text), 1);
     assert_eq!(board.cables()[0].gain, 1.0);
+}
+
+#[test]
+fn a_moved_cable_keeps_its_settings() {
+    let mut board = preset_board("vlc.exe");
+    let vlc = id(&board, "vlc.exe", NodeSide::Source);
+    let chrome = id(&board, "chrome.exe", NodeSide::Source);
+    let speakers = id(&board, "Speakers", NodeSide::Destination);
+    let headphones = id(&board, "Headphones", NodeSide::Destination);
+    let first = board.connect(vlc, speakers).unwrap();
+    let other = board.connect(chrome, speakers).unwrap();
+    board.set_gain(first, 0.5);
+    board.toggle_mute(first);
+    let before = board.cable(first).unwrap().clone();
+
+    let moved = board.move_cable(first, headphones).unwrap();
+    let mut expected = before.clone();
+    (expected.id, expected.dest) = (moved, headphones);
+    assert_eq!(board.cables()[0], expected);
+    assert_eq!(board.cables()[1].id, other);
+
+    // The source end moves too.
+    board.disconnect(other);
+    let moved = board.move_cable(moved, chrome).unwrap();
+    let cable = board.cable(moved).unwrap();
+    assert_eq!((cable.source, cable.dest), (chrome, headphones));
+}
+
+#[test]
+fn a_cable_that_cannot_move_stays() {
+    let mut board = preset_board("vlc.exe");
+    let vlc = id(&board, "vlc.exe", NodeSide::Source);
+    let speakers = id(&board, "Speakers", NodeSide::Destination);
+    let headphones = id(&board, "Headphones", NodeSide::Destination);
+    let first = board.connect(vlc, speakers).unwrap();
+    let second = board.connect(vlc, headphones).unwrap();
+    let (before, version) = (board.cables().to_vec(), board.version());
+
+    assert_eq!(
+        board.move_cable(first, headphones),
+        Err(ConnectError::AlreadyConnected(second))
+    );
+    assert_eq!(board.move_cable(first, speakers), Ok(first));
+    assert_eq!(board.cables(), before);
+    assert_eq!(board.version(), version, "nothing changed");
+
+    board.disconnect(first);
+    assert_eq!(
+        board.move_cable(first, speakers),
+        Err(ConnectError::UnknownCable)
+    );
 }
