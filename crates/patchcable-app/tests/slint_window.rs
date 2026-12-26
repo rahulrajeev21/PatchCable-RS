@@ -1,7 +1,10 @@
 //! Drives the Slint window with simulated mouse input.
 
+use std::path::PathBuf;
+
 use i_slint_backend_testing::ElementHandle;
-use slint::platform::{PointerEventButton as Button, WindowEvent};
+use slint::SharedString;
+use slint::platform::{Key, PointerEventButton as Button, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, LogicalSize, Model};
 
 use patchcable_app::demo::DemoBackend;
@@ -22,8 +25,12 @@ struct Rig(SlintWindow<DemoBackend>);
 
 impl Rig {
     fn new() -> Self {
+        Self::with_preset(None)
+    }
+
+    fn with_preset(file: Option<PathBuf>) -> Self {
         i_slint_backend_testing::init_no_event_loop();
-        let session = Session::new(DemoBackend::default(), None, "Hint");
+        let session = Session::new(DemoBackend::default(), file, "Hint");
         let rig = Self(SlintWindow::new(session, "Test").unwrap());
         rig.0.window.show().unwrap();
         rig.resize(1180.0, 760.0);
@@ -127,6 +134,15 @@ impl Rig {
     fn plugs(&self, cable: usize) -> (Point, Point) {
         let curve = self.rack().cables[cable].1;
         (curve.from, curve.to)
+    }
+
+    fn press_keys(&self, keys: &[SharedString]) {
+        for text in keys.iter().cloned() {
+            self.send(WindowEvent::KeyPressed { text });
+        }
+        for text in keys.iter().rev().cloned() {
+            self.send(WindowEvent::KeyReleased { text });
+        }
     }
 
     fn element(&self, label: &str) -> ElementHandle {
@@ -297,4 +313,86 @@ fn long_lists_scroll_and_stop_at_the_end() {
     assert_eq!(top(&rig), 12.0 - (4.0 * 96.0 + 12.0 - space));
     rig.scroll(over, 5000.0);
     assert_eq!(top(&rig), 12.0);
+}
+
+#[test]
+fn help_opens_closes_and_covers_the_window() {
+    let rig = Rig::new();
+    rig.plug(BROWSER, SPEAKERS);
+    let help = || rig.0.window.get_show_help();
+    rig.element("Help").mock_single_click(Button::Left);
+    assert!(help());
+    rig.element("Close").mock_single_click(Button::Left);
+    assert!(!help());
+
+    // A click beside the help closes it, and does not reach the cable underneath.
+    rig.press_keys(&[Key::F1.into()]);
+    assert!(help());
+    let end = rig.card(SPEAKERS, NodeSide::Destination);
+    rig.click(Point::new(end.x, 10.0), Button::Right);
+    assert!(help());
+    rig.scroll(end, -60.0);
+    rig.click(Point::new(end.x, -45.0), Button::Left);
+    assert!(!help());
+    assert_eq!(rig.patched(), names(&[(BROWSER, SPEAKERS)]));
+}
+
+#[test]
+fn keyboard_shortcuts() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("slint_shortcuts");
+    let _ = std::fs::remove_dir_all(&folder);
+    let rig = Rig::with_preset(Some(folder.join("test.preset")));
+    rig.plug(BROWSER, SPEAKERS);
+
+    // Slint calls the Cmd key `Control` on macOS.
+    let command = || Key::Control.into();
+    rig.press_keys(&["s".into()]);
+    assert!(rig.status().starts_with("Patched"));
+    rig.press_keys(&[command(), "s".into()]);
+    assert_eq!(rig.status(), "Saved 1 cable(s)");
+    rig.element("Clear cables").mock_single_click(Button::Left);
+    rig.press_keys(&[command(), "l".into()]);
+    assert_eq!(rig.patched(), names(&[(BROWSER, SPEAKERS)]));
+
+    for refresh in ["r".into(), Key::F5.into()] {
+        rig.press_keys(&[command(), "l".into()]);
+        rig.press_keys(&[refresh]);
+        assert_eq!(rig.status(), "Looked for devices and apps");
+    }
+    let help = || rig.0.window.get_show_help();
+    // Cmd+H hides an app on macOS.
+    rig.press_keys(&[command(), "h".into()]);
+    assert!(!help());
+    rig.press_keys(&["h".into()]);
+    assert!(help());
+    rig.press_keys(&[Key::Escape.into()]);
+    assert!(!help());
+}
+
+#[test]
+fn escape_puts_a_held_plug_back() {
+    let rig = Rig::new();
+    rig.plug(BROWSER, SPEAKERS);
+    let (_, dest) = rig.plugs(0);
+    rig.press(dest, Button::Left);
+    rig.move_to(NOWHERE);
+    rig.press_keys(&[Key::Escape.into()]);
+    rig.release(NOWHERE, Button::Left);
+    assert_eq!(rig.patched(), names(&[(BROWSER, SPEAKERS)]));
+}
+
+#[test]
+fn the_window_cannot_hide_without_a_tray_icon() {
+    let rig = Rig::new();
+    let window = rig.0.window.window();
+    let button = ElementHandle::find_by_accessible_label(&rig.0.window, "Hide window").next();
+    assert!(button.is_none());
+    rig.0.window.invoke_hide_window();
+    assert!(window.is_visible() && !window.is_minimized());
+
+    rig.0.window.set_has_tray(true);
+    rig.0.window.invoke_hide_window();
+    assert!(!window.is_visible() || window.is_minimized());
+    rig.0.window.invoke_show_window();
+    assert!(window.is_visible() && !window.is_minimized());
 }

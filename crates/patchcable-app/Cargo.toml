@@ -26,6 +26,7 @@ slint = { version = "=1.19.1", default-features = false, features = [
     "compat-1-2",
     "renderer-skia",
     "std",
+    "unstable-winit-030",
 ] }
 # The default features need GTK on Linux. `ksni` does not.
 tray-icon = { version = "0.28.0", default-features = false, features = ["ksni"] }

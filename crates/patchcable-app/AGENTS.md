@@ -6,9 +6,9 @@ PatchCable is moving from iced 0.14 to Slint 1.19. Both windows work: iced is th
 
 | Files | Window |
 | :--- | :--- |
-| `ui/window.slint`, `ui/parts.slint`, `src/slint_window.rs`, `src/rack.rs`, `tests/slint_window.rs` | Slint |
-| `src/app.rs`, `src/patchbay.rs`, `src/layout.rs`, `src/help.rs`, `src/shortcuts.rs`, `src/tray.rs`, `tests/patchbay.rs`, `tests/window.rs` | iced |
-| `src/session.rs`, `src/demo.rs`, `src/storage.rs`, `tests/session.rs` | Both |
+| `ui/window.slint`, `ui/parts.slint`, `ui/help.slint`, `src/slint_window.rs`, `src/rack.rs`, `tests/slint_window.rs` | Slint |
+| `src/app.rs`, `src/patchbay.rs`, `src/layout.rs`, `src/help.rs`, `src/shortcuts.rs`, `tests/patchbay.rs`, `tests/window.rs` | iced |
+| `src/session.rs`, `src/demo.rs`, `src/storage.rs`, `src/tray.rs`, `tests/session.rs` | Both |
 
 Check your work: `cargo test -p patchcable-app`, then `cargo run --release` if you have a screen.
 
@@ -41,6 +41,15 @@ The iced version is pinned to `=0.14.0`, because new versions change its functio
 - Slint is pinned to `=1.19.1`, because the test crate must match it exactly. Copy the style of the code in `ui/` before you try Slint features from examples for other versions.
 - Tests find buttons and knobs by `accessible-label`.
 
+- `run` creates the tray icon and listens to it. Tests do not call `run`, so they have no icon.
+- Quit with `slint::quit_event_loop()`. Slint keeps a window for as long as it is shown, so `SlintWindow` hides it when it is dropped. Otherwise the engine would stay, and apps would not get their own sound back.
+
+### Add a keyboard shortcut to the Slint window
+
+1. Add the key to `Patchbay::key` in `src/slint_window.rs`. If it is a letter, also add it to `latin`, for keyboards in other alphabets.
+2. Add a line to `keyboard_shortcuts` in `tests/slint_window.rs`.
+3. Update the list in `ui/help.slint` and the controls in `README.md`.
+
 ### Add a button to the Slint window
 
 1. In `ui/window.slint`, add `callback name();` and a `Key { text: "Label"; clicked => { root.name(); } }`.
@@ -55,7 +64,7 @@ The iced version is pinned to `=0.14.0`, because new versions change its functio
 - A method that changes the cables must end with `self.sync()`, so that the audio matches them.
 - Test it in `tests/session.rs`, without a window.
 
-## Tray icon and hidden window
+## Tray icon and hidden iced window
 
 - `Tray` is created on `Message::WindowOpened`. macOS and Windows need it to be created on the main thread after the app has started.
 - Clicks on the icon arrive through the subscription `tray::events`.
@@ -63,7 +72,7 @@ The iced version is pinned to `=0.14.0`, because new versions change its functio
 - `Message::Quit` returns `iced::exit()`. Do not call `std::process::exit`, because it would skip closing the audio.
 - On Linux the window is minimized, not hidden, because Wayland cannot hide a window and some desktops have no tray.
 
-## Patchbay (`patchbay.rs`, `layout.rs`)
+## The iced patchbay (`patchbay.rs`, `layout.rs`)
 
 - `Patchbay` draws on an iced canvas. `update` turns mouse events into messages, and `draw` draws.
 - Dragging and scrolling are kept in the canvas `State`, not in `App`.

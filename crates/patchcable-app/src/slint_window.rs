@@ -2,14 +2,23 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
-use slint::{Color, ComponentHandle, Model, ModelRc, PlatformError, Timer, TimerMode, VecModel};
+use slint::platform::Key;
+use slint::winit_030::winit::event::{ElementState, KeyEvent, WindowEvent};
+use slint::winit_030::winit::keyboard::{Key as WinitKey, KeyCode, ModifiersState, PhysicalKey};
+use slint::winit_030::{EventResult, WinitWindowAccessor};
+use slint::{
+    CloseRequestResponse, Color, ComponentHandle, Model, ModelRc, PlatformError, Timer, TimerMode,
+    VecModel,
+};
 
 use patchcable_core::backend::AudioBackend;
 use patchcable_core::graph::{Cable, CableId, Node, NodeId, NodeKind, NodeSide};
 
 use crate::rack::{Card, Curve, Plug, Point, Rack, Scroll, Size};
 use crate::session::{FRAME, REFRESH_EVERY, Session};
+use crate::tray::{self, Tray};
 
 slint::include_modules!();
 
@@ -46,6 +55,8 @@ struct Patchbay<B: AudioBackend> {
     strip: f32,
     /// Gain changes too small to apply yet. Without this, slow scrolling would do nothing.
     gain_rest: f32,
+    show_help: bool,
+    tray: Option<Tray>,
 }
 
 impl<B: AudioBackend> Patchbay<B> {
@@ -137,6 +148,28 @@ impl<B: AudioBackend> Patchbay<B> {
     fn left(&mut self) {
         self.mouse = None;
         self.held = None;
+    }
+
+    /// `text` is the key's letter, or Slint's code for a key such as F1. `command` is Cmd on macOS and Ctrl elsewhere.
+    fn key(&mut self, text: &str, command: bool, other_modifier: bool) {
+        let mut letters = text.chars();
+        let (Some(key), None, false) = (letters.next(), letters.next(), other_modifier) else {
+            return;
+        };
+        match (key.to_ascii_lowercase(), command) {
+            ('s', true) => self.session.save_preset(),
+            ('l', true) => self.session.load_preset(),
+            ('h', false) => self.show_help = !self.show_help,
+            ('r', false) => self.session.refresh(),
+            (_, true) => {}
+            (key, false) if key == char::from(Key::F1) => self.show_help = !self.show_help,
+            (key, false) if key == char::from(Key::F5) => self.session.refresh(),
+            (key, false) if key == char::from(Key::Escape) => {
+                self.held = None;
+                self.show_help = false;
+            }
+            _ => {}
+        }
     }
 
     fn wheel(&mut self, point: Point, delta: f32) {
@@ -276,6 +309,8 @@ impl<B: AudioBackend> Patchbay<B> {
         window.set_strip_scroll(scroll_view(self.strip(), self.size.width));
         window.set_strip_x(-self.strip().offset);
         window.set_status(self.session.status().into());
+        window.set_show_help(self.show_help);
+        window.set_has_tray(self.tray.is_some());
         window.set_counts(self.session.counts().into());
     }
 }
@@ -361,6 +396,30 @@ fn update<T: Clone + PartialEq + 'static>(
     }
 }
 
+impl<B: AudioBackend + 'static> Drop for SlintWindow<B> {
+    fn drop(&mut self) {
+        // Slint keeps a window for as long as it is shown, and the window keeps the engine.
+        let _ = self.window.hide();
+    }
+}
+
+/// The Latin letter at this key's place, if the key types something in another alphabet.
+fn latin(event: &KeyEvent) -> Option<&'static str> {
+    let WinitKey::Character(typed) = &event.logical_key else {
+        return None;
+    };
+    if typed.is_ascii() || event.repeat || event.state != ElementState::Pressed {
+        return None;
+    }
+    match event.physical_key {
+        PhysicalKey::Code(KeyCode::KeyH) => Some("h"),
+        PhysicalKey::Code(KeyCode::KeyL) => Some("l"),
+        PhysicalKey::Code(KeyCode::KeyR) => Some("r"),
+        PhysicalKey::Code(KeyCode::KeyS) => Some("s"),
+        _ => None,
+    }
+}
+
 type Change<'a, B> = &'a mut dyn FnMut(&mut Patchbay<B>);
 
 /// The window and what it shows.
@@ -384,19 +443,71 @@ impl<B: AudioBackend + 'static> SlintWindow<B> {
             dests: 0.0,
             strip: 0.0,
             gain_rest: 0.0,
+            show_help: false,
+            tray: None,
         }));
         let this = Self {
             window,
             patchbay,
             ticks: Rc::new(Timer::default()),
         };
+        this.set_help();
         this.connect_callbacks();
         this.handler()(&mut |_| {});
         Ok(this)
     }
 
+    /// Shows the window with its tray icon, and returns when the user quits.
     pub fn run(&self) -> Result<(), PlatformError> {
-        self.window.run()
+        self.window.window().on_close_requested(|| {
+            let _ = slint::quit_event_loop();
+            CloseRequestResponse::KeepWindowShown
+        });
+
+        // macOS and Windows need the icon to be created after the app has started.
+        let act = self.handler();
+        Timer::single_shot(Duration::ZERO, move || {
+            let tray = Tray::new().inspect_err(|error| eprintln!("No tray icon: {error}"));
+            let mut tray = tray.ok();
+            act(&mut |p| p.tray = tray.take());
+        });
+        let window = self.window.as_weak();
+        tray::listen(move |action| {
+            let _ = match action {
+                tray::Action::Show => window.upgrade_in_event_loop(|w| w.invoke_show_window()),
+                tray::Action::Quit => slint::quit_event_loop(),
+            };
+        });
+
+        self.listen_for_other_alphabets();
+        self.window.show()?;
+        // Hiding the window must not quit, because the cables keep working.
+        slint::run_event_loop_until_quit()
+    }
+
+    /// Slint gives the letter that a key types. On a keyboard for another alphabet, such as Cyrillic, shortcuts go by
+    /// the key's place on the keyboard instead.
+    fn listen_for_other_alphabets(&self) {
+        let window = self.window.as_weak();
+        let mut modifiers = ModifiersState::empty();
+        self.window.window().on_winit_window_event(move |_, event| {
+            match event {
+                WindowEvent::ModifiersChanged(now) => modifiers = now.state(),
+                WindowEvent::KeyboardInput { event, .. } => {
+                    if let (Some(letter), Some(window)) = (latin(event), window.upgrade()) {
+                        let command = if cfg!(target_os = "macos") {
+                            ModifiersState::SUPER
+                        } else {
+                            ModifiersState::CONTROL
+                        };
+                        let other = !(modifiers - command).is_empty();
+                        window.invoke_key(letter.into(), modifiers.contains(command), other);
+                    }
+                }
+                _ => {}
+            }
+            EventResult::Propagate
+        });
     }
 
     /// Lets tests look at the session.
@@ -420,14 +531,32 @@ impl<B: AudioBackend + 'static> SlintWindow<B> {
             change(&mut patchbay);
             patchbay.show(&window);
             // Only tick fast while there are meters to see.
-            let every = if patchbay.session.board().cables().is_empty() {
-                REFRESH_EVERY
-            } else {
+            let seen = window.window().is_visible() && !window.window().is_minimized();
+            let every = if seen && !patchbay.session.board().cables().is_empty() {
                 FRAME
+            } else {
+                REFRESH_EVERY
             };
             if let Some(ticks) = ticks.upgrade().filter(|t| t.interval() != every) {
                 ticks.set_interval(every);
             }
+        }
+    }
+
+    fn set_help(&self) {
+        let (command, place) = if cfg!(target_os = "macos") {
+            ("Cmd", "menu bar")
+        } else {
+            ("Ctrl", "tray")
+        };
+        self.window.set_help_command(command.into());
+        let note = format!(
+            "Hide window keeps your cables working. Click the PatchCable icon in the {place} to come back."
+        );
+        self.window.set_help_note(note.into());
+        if let Some(file) = self.patchbay.borrow().session.preset_file() {
+            let file = format!("Saved cables: {}", file.display());
+            self.window.set_help_file(file.into());
         }
     }
 
@@ -490,5 +619,54 @@ impl<B: AudioBackend + 'static> SlintWindow<B> {
         window.on_load(move || act(&mut |p| p.session.load_preset()));
         let act = self.handler();
         window.on_clear(move || act(&mut |p| p.session.clear_cables()));
+
+        let act = self.handler();
+        window.on_help(move || act(&mut |p| p.show_help = true));
+        let act = self.handler();
+        window.on_close_help(move || act(&mut |p| p.show_help = false));
+        let act = self.handler();
+        window.on_key(move |text, command, other| act(&mut |p| p.key(&text, command, other)));
+
+        let (act, weak) = (self.handler(), window.as_weak());
+        window.on_hide_window(move || {
+            if let Some(window) = weak.upgrade().filter(|w| w.get_has_tray()) {
+                // Some Linux desktops have no tray, and a minimized window can always be found again.
+                if cfg!(target_os = "linux") {
+                    window.window().set_minimized(true);
+                } else if let Err(error) = window.hide() {
+                    eprintln!("Could not hide the window: {error}");
+                }
+                act(&mut |_| {});
+            }
+        });
+        let (act, weak) = (self.handler(), window.as_weak());
+        window.on_show_window(move || {
+            if let Some(window) = weak.upgrade() {
+                if let Err(error) = window.show() {
+                    eprintln!("Could not show the window: {error}");
+                }
+                window.window().set_minimized(false);
+                window.window().with_winit_window(|w| w.focus_window());
+                act(&mut |_| {});
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::demo::DemoBackend;
+
+    /// The engine gives apps their own sound back when it is dropped, so nothing may keep it.
+    #[test]
+    fn closing_the_window_drops_the_engine() {
+        i_slint_backend_testing::init_no_event_loop();
+        let session = Session::new(DemoBackend::default(), None, HINT);
+        let window = SlintWindow::new(session, "Test").unwrap();
+        window.window.show().unwrap();
+        let patchbay = Rc::downgrade(&window.patchbay);
+        drop(window);
+        assert!(patchbay.upgrade().is_none());
     }
 }
