@@ -1,10 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use patchcable_app::app::App;
 use patchcable_app::demo::DemoBackend;
 use patchcable_app::session::Session;
-use patchcable_app::slint_window::{self, SlintWindow};
 use patchcable_app::storage;
+use patchcable_app::window::{HINT, SlintWindow};
 use patchcable_core::backend::AudioBackend;
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -31,17 +30,7 @@ where
     B: AudioBackend + Default + 'static,
 {
     let preset_file = storage::data_folder().map(|folder| folder.join(preset_file));
-    if has_flag("--slint") {
-        let session = Session::new(B::default(), preset_file, slint_window::HINT);
-        SlintWindow::new(session, title)?.run()?;
-        return Ok(());
-    }
-    let start = move || App::new(B::default(), preset_file.clone());
-    iced::application(start, App::update, App::view)
-        .title(title)
-        .theme(App::theme)
-        .subscription(App::subscription)
-        .window_size((1180.0, 720.0))
-        .run()?;
+    let session = Session::new(B::default(), preset_file, HINT);
+    SlintWindow::new(session, title)?.run()?;
     Ok(())
 }

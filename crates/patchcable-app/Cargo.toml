@@ -16,7 +16,6 @@ name = "patchcable"
 path = "src/main.rs"
 
 [dependencies]
-iced = { version = "=0.14.0", features = ["canvas", "tokio"] }
 patchcable-audio = { path = "../patchcable-audio" }
 patchcable-core = { path = "../patchcable-core" }
 png = "0.18.1"
@@ -33,7 +32,6 @@ tray-icon = { version = "0.28.0", default-features = false, features = ["ksni"] 
 
 [dev-dependencies]
 i-slint-backend-testing = "=1.19.1"
-iced_test = "=0.14.0"
 
 [build-dependencies]
 slint-build = "=1.19.1"
