@@ -6,8 +6,9 @@ Check your work: `cargo test -p patchcable-core`
 
 ## Graph (`graph.rs`)
 
-- Change cables only with the `Switchboard` methods, such as `connect`, `disconnect`, `set_gain`, and `toggle_mute`.
+- Change cables only with the `Switchboard` methods, such as `connect`, `move_cable`, `disconnect`, `set_gain`, and `toggle_mute`.
 - Every method that changes a node or cable the engine cares about must do `self.version += 1`. Without it, the engine ignores the change.
+- `move_cable` gives the cable a new `CableId`. The engine keeps a cable's route for as long as its id stays the same.
 - A `NodeId` or `CableId` is not an index. Use `board.node(id)` or `board.cable(id)`, and handle `None`.
 - A cable goes from a `NodeSide::Source` node to a `NodeSide::Destination` node.
 

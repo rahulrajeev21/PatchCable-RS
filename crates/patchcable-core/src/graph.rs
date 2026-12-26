@@ -80,6 +80,7 @@ pub struct Cable {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnectError {
     UnknownNode,
+    UnknownCable,
     /// A cable must run from a source to a destination.
     WrongDirection,
     AlreadyConnected(CableId),
@@ -202,25 +203,12 @@ impl Switchboard {
     }
 
     pub fn connect(&mut self, source: NodeId, dest: NodeId) -> Result<CableId, ConnectError> {
-        let (Some(src), Some(dst)) = (self.node(source), self.node(dest)) else {
-            return Err(ConnectError::UnknownNode);
-        };
-        if src.side() != NodeSide::Source || dst.side() != NodeSide::Destination {
-            return Err(ConnectError::WrongDirection);
-        }
-        if let Some(existing) = self
-            .cables
-            .iter()
-            .find(|c| c.source == source && c.dest == dest)
-        {
-            return Err(ConnectError::AlreadyConnected(existing.id));
-        }
+        self.check_ends(source, dest)?;
         if self.cables.len() >= MAX_CABLES {
             return Err(ConnectError::TooManyCables);
         }
 
-        self.last_cable_id += 1;
-        let id = CableId(self.last_cable_id);
+        let id = self.new_cable_id();
         self.cables.push(Cable {
             id,
             source,
@@ -232,6 +220,49 @@ impl Switchboard {
         self.next_color = (self.next_color + 1) % CABLE_COLORS;
         self.version += 1;
         Ok(id)
+    }
+
+    /// Moves one end of a cable to another node: the source end to a source, or the destination end to a destination.
+    /// The cable keeps its gain, mute and color. It gets a new id, so that the engine routes it again.
+    pub fn move_cable(&mut self, id: CableId, to: NodeId) -> Result<CableId, ConnectError> {
+        let index = self.cables.iter().position(|c| c.id == id);
+        let index = index.ok_or(ConnectError::UnknownCable)?;
+        let side = self.node(to).ok_or(ConnectError::UnknownNode)?.side();
+        let cable = &self.cables[index];
+        let (source, dest) = match side {
+            NodeSide::Source => (to, cable.dest),
+            NodeSide::Destination => (cable.source, to),
+        };
+        if (source, dest) == (cable.source, cable.dest) {
+            return Ok(id);
+        }
+        self.check_ends(source, dest)?;
+
+        let new_id = self.new_cable_id();
+        let cable = &mut self.cables[index];
+        (cable.id, cable.source, cable.dest) = (new_id, source, dest);
+        self.version += 1;
+        Ok(new_id)
+    }
+
+    /// Whether a new cable may run between these nodes.
+    fn check_ends(&self, source: NodeId, dest: NodeId) -> Result<(), ConnectError> {
+        let (Some(src), Some(dst)) = (self.node(source), self.node(dest)) else {
+            return Err(ConnectError::UnknownNode);
+        };
+        if src.side() != NodeSide::Source || dst.side() != NodeSide::Destination {
+            return Err(ConnectError::WrongDirection);
+        }
+        let mut cables = self.cables.iter();
+        match cables.find(|c| c.source == source && c.dest == dest) {
+            Some(existing) => Err(ConnectError::AlreadyConnected(existing.id)),
+            None => Ok(()),
+        }
+    }
+
+    fn new_cable_id(&mut self) -> CableId {
+        self.last_cable_id += 1;
+        CableId(self.last_cable_id)
     }
 
     /// Returns whether the cable existed.

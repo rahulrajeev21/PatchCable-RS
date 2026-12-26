@@ -399,3 +399,32 @@ fn a_stalled_output_is_reopened() {
     let out = rig.mock.render("headphones", 480, STEREO);
     assert!((out[900] - 0.4).abs() < 1e-6);
 }
+
+#[test]
+fn a_moved_cable_plays_on_the_new_device() {
+    let mut rig = Rig::new();
+    let cable = rig.plug("mic", "speakers");
+    let headphones = rig.node("headphones");
+    rig.board.move_cable(cable, headphones).unwrap();
+    rig.sync();
+    assert_eq!(rig.mock.targets(), ["headphones", "mic"]);
+
+    rig.mock.capture("mic", &[0.6; 441], MONO_44);
+    let out = rig.mock.render("headphones", 470, STEREO);
+    assert!(out.iter().all(|s| (s - 0.6).abs() < 0.01));
+}
+
+#[test]
+fn moving_an_apps_cable_changes_its_device() {
+    let mut rig = Rig::new();
+    let cable = rig.plug("chrome", "speakers");
+    let headphones = rig.node("headphones");
+    rig.board.move_cable(cable, headphones).unwrap();
+    rig.sync();
+    let device = |id: &str| (4000, AppOutput::Device(id.into()));
+    assert_eq!(
+        rig.mock.outputs(),
+        [device("speakers"), device("headphones")]
+    );
+    assert!(rig.mock.0.borrow().restored.is_empty());
+}

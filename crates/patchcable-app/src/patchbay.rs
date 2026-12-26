@@ -7,8 +7,9 @@ use iced::{Color, Pixels, Point, Rectangle, Renderer, Size, Theme, Vector, color
 
 use patchcable_core::graph::{Cable, Node, NodeId, NodeKind, NodeSide, Switchboard};
 
-use crate::app::{Message, percent};
+use crate::app::Message;
 use crate::layout::{Card, Curve, Layout, Scroll};
+use crate::session::percent;
 
 const CABLE_COLORS: [Color; 6] = [
     color!(0x22d3ee),

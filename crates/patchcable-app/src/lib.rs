@@ -6,6 +6,7 @@ pub mod demo;
 pub mod help;
 pub mod layout;
 pub mod patchbay;
+pub mod session;
 pub mod shortcuts;
 pub mod storage;
 pub mod tray;
