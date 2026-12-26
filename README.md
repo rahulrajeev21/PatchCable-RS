@@ -11,7 +11,7 @@ and apps in the window are made up, and it plays no sound yet.
 
 ## Run it
 
-You need [Rust](https://rustup.rs) 1.92 or newer.
+You need [Rust](https://rustup.rs) 1.95 or newer.
 
 On a Mac, build the app and open it:
 
@@ -43,6 +43,22 @@ cargo run --release -- --demo
 
 Leave out `--release` and drawing can be slow on a computer without a usable graphics card.
 
+## The new window
+
+PatchCable is moving to a new window that looks like audio hardware. It is not finished: it has no help, shortcuts or
+tray icon yet. To try it, add `--slint`:
+
+```sh
+open target/macos/PatchCable.app --args --slint   # on a Mac
+cargo run --release -- --slint                     # on Linux
+```
+
+In it you can also:
+
+- Pull a plug out of its jack and put it in another one. The cable keeps its gain and mute. Drop the plug in an empty
+  place to unplug the cable. To add another cable to a jack that is in use, drag from the card beside it.
+- Turn a cable's knob: drag it up or down, or scroll over it. Double-click it for 100%.
+
 ## Controls
 
 | Action | Control |
@@ -70,7 +86,7 @@ file. On Linux, **Hide window** minimizes the window, because not every desktop 
 | :--- | :--- |
 | `crates/patchcable-core` | Routing, presets and mixing, with no operating system code |
 | `crates/patchcable-audio` | Devices and apps on macOS and Linux |
-| `crates/patchcable-app` | The window, built with [iced](https://github.com/iced-rs/iced) |
+| `crates/patchcable-app` | The windows, built with [iced](https://github.com/iced-rs/iced) and [Slint](https://slint.dev) |
 
 Everything is built and tested locally:
 
@@ -82,4 +98,7 @@ cargo fmt --check
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The new window uses Slint under its
+[royalty-free license](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md).
+
+[![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)

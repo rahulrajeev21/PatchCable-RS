@@ -1,6 +1,14 @@
 # patchcable-app
 
-The window, built with iced 0.14. Read the root `AGENTS.md` first.
+The window. Read the root `AGENTS.md` first.
+
+PatchCable is moving from iced 0.14 to Slint 1.19. Both windows work: iced is the default, and `cargo run --release -- --slint` opens the Slint one. Put new features in the Slint window. Only fix bugs in the iced one, which will be removed.
+
+| Files | Window |
+| :--- | :--- |
+| `ui/window.slint`, `ui/parts.slint`, `src/slint_window.rs`, `src/rack.rs`, `tests/slint_window.rs` | Slint |
+| `src/app.rs`, `src/patchbay.rs`, `src/layout.rs`, `src/help.rs`, `src/shortcuts.rs`, `src/tray.rs`, `tests/patchbay.rs`, `tests/window.rs` | iced |
+| `src/session.rs`, `src/demo.rs`, `src/storage.rs`, `tests/session.rs` | Both |
 
 Check your work: `cargo test -p patchcable-app`, then `cargo run --release` if you have a screen.
 
@@ -19,9 +27,29 @@ Check your work: `cargo test -p patchcable-app`, then `cargo run --release` if y
 
 The iced version is pinned to `=0.14.0`, because new versions change its functions. Examples found online are often for another version. Search `~/.cargo/registry/src/*/iced*-0.14*` instead.
 
+## How Slint works here
+
+1. The user does something, and `ui/window.slint` calls a callback, such as `pressed`.
+2. `SlintWindow::connect_callbacks` passes it to a method of `Patchbay`, which changes the state.
+3. `Patchbay::show` gives the window everything to draw. It runs after every callback and every tick.
+
+- `.slint` files only draw and report the mouse. Decisions belong in Rust.
+- `Rack` (`rack.rs`) finds cards, plugs and cables. Both `show` and the mouse methods use it, so that what you see is what you click. Its points are relative to the patchbay, below the header.
+- Never replace a whole list with `set_cards` or `set_cables` yourself. Use `update`, which changes only the rows that differ. Replacing a list 30 times a second made the app very slow.
+- A held plug keeps its cable in the switchboard until it is dropped.
+- Properties written `from-x` in Slint are `from_x` in Rust.
+- Slint is pinned to `=1.19.1`, because the test crate must match it exactly. Copy the style of the code in `ui/` before you try Slint features from examples for other versions.
+- Tests find buttons and knobs by `accessible-label`.
+
+### Add a button to the Slint window
+
+1. In `ui/window.slint`, add `callback name();` and a `Key { text: "Label"; clicked => { root.name(); } }`.
+2. In `connect_callbacks`, add `let act = self.handler();` and `window.on_name(move || act(&mut |p| p.session.method()));`.
+3. Add a test like `knob_and_buttons`.
+
 ## Session (`session.rs`)
 
-`Session` holds the cables, the audio engine and the status message. PatchCable is moving from iced to Slint, and both windows use it.
+`Session` holds the cables, the audio engine and the status message. Both windows use it.
 
 - Do not use iced or any other window library in `session.rs`.
 - A method that changes the cables must end with `self.sync()`, so that the audio matches them.
@@ -44,7 +72,7 @@ The iced version is pinned to `=0.14.0`, because new versions change its functio
 - Later geometry is drawn over earlier geometry. Cables are drawn over cards.
 - Do not use `frame.with_clip` around text. iced 0.14's software renderer puts the text in the wrong place. Use `shorten`.
 
-## Recipes
+## Recipes for the iced window
 
 ### Add a header button
 

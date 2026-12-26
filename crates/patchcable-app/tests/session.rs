@@ -8,7 +8,7 @@ use patchcable_app::session::Session;
 use patchcable_core::graph::{CableId, NodeId, NodeSide};
 
 fn session(preset_file: Option<PathBuf>) -> Session<DemoBackend> {
-    Session::new(DemoBackend::default(), preset_file)
+    Session::new(DemoBackend::default(), preset_file, "Hint")
 }
 
 fn node(session: &Session<DemoBackend>, name: &str, side: NodeSide) -> NodeId {
@@ -25,7 +25,7 @@ fn plug_mic_into_speakers(session: &mut Session<DemoBackend>) -> CableId {
 #[test]
 fn each_action_says_what_it_did() {
     let mut session = session(None);
-    assert!(session.status().starts_with("Drag between jacks"));
+    assert_eq!(session.status(), "Hint");
 
     let cable = plug_mic_into_speakers(&mut session);
     let patched = "Patched Microphone (USB Audio) to Speakers (HD Audio)";

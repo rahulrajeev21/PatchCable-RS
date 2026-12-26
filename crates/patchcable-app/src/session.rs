@@ -9,8 +9,6 @@ use patchcable_core::engine::{Engine, Issue};
 use patchcable_core::graph::{Cable, CableId, ConnectError, NodeId, Switchboard};
 use patchcable_core::preset;
 
-const HINT: &str = "Drag between jacks to plug in. On a cable: click to mute, scroll for gain, right-click to unplug.";
-
 /// How often to ask the system for its devices and apps.
 pub const REFRESH_EVERY: Duration = Duration::from_secs(1);
 /// How often to update the meters.
@@ -25,13 +23,13 @@ pub struct Session<B: AudioBackend> {
 }
 
 impl<B: AudioBackend> Session<B> {
-    /// Plugs in the cables saved in `preset_file`, if there are any.
-    pub fn new(backend: B, preset_file: Option<PathBuf>) -> Self {
+    /// Plugs in the cables saved in `preset_file`, if there are any. The status starts as `hint`.
+    pub fn new(backend: B, preset_file: Option<PathBuf>, hint: &str) -> Self {
         let mut session = Self {
             board: Switchboard::new(),
             engine: Engine::new(backend),
             refreshed: None,
-            status: HINT.into(),
+            status: hint.into(),
             preset_file,
         };
         session.look_for_devices();
