@@ -50,31 +50,49 @@ fn icon() -> Result<Icon, Box<dyn std::error::Error>> {
     Ok(Icon::from_rgba(pixels, info.width, info.height)?)
 }
 
-/// Clicks on the icon and its menu. They can arrive on any thread, so they go through a channel.
+/// What a click on the icon or its menu asks for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Action {
+    Show,
+    Quit,
+}
+
+/// Calls `act` for each click on the icon and its menu. It can be called on any thread.
+pub fn listen(act: impl Fn(Action) + Send + Sync + 'static) {
+    let act = Arc::new(act);
+    let from_menu = act.clone();
+    MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
+        if let Some(action) = menu_action(event.id.as_ref()) {
+            from_menu(action);
+        }
+    })));
+    TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
+        if is_left_click(&event) {
+            act(Action::Show);
+        }
+    }));
+}
+
+/// The same clicks, as messages for the iced window.
 pub fn events() -> Subscription<Message> {
     Subscription::run(|| {
         iced::stream::channel(16, async |mut output: mpsc::Sender<Message>| {
             let (sender, clicks) = mpsc::unbounded();
-            let from_menu = sender.clone();
-            MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
-                if let Some(message) = menu_message(event.id.as_ref()) {
-                    let _ = from_menu.unbounded_send(message);
-                }
-            })));
-            TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
-                if is_left_click(&event) {
-                    let _ = sender.unbounded_send(Message::ShowWindow);
-                }
-            }));
+            listen(move |action| {
+                let _ = sender.unbounded_send(match action {
+                    Action::Show => Message::ShowWindow,
+                    Action::Quit => Message::Quit,
+                });
+            });
             let _ = output.send_all(&mut clicks.map(Ok)).await;
         })
     })
 }
 
-fn menu_message(id: &str) -> Option<Message> {
+fn menu_action(id: &str) -> Option<Action> {
     match id {
-        SHOW => Some(Message::ShowWindow),
-        QUIT => Some(Message::Quit),
+        SHOW => Some(Action::Show),
+        QUIT => Some(Action::Quit),
         _ => None,
     }
 }
@@ -101,7 +119,7 @@ mod tests {
 
     #[test]
     fn menu_items_do_something() {
-        assert_eq!(menu_message(SHOW), Some(Message::ShowWindow));
-        assert_eq!(menu_message(QUIT), Some(Message::Quit));
+        assert_eq!(menu_action(SHOW), Some(Action::Show));
+        assert_eq!(menu_action(QUIT), Some(Action::Quit));
     }
 }

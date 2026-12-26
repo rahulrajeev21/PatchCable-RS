@@ -71,7 +71,7 @@ cargo test
 4. Do not add GitHub Actions or other CI. Builds and tests run locally.
 5. Do not commit `target/` or built programs. Commit `Cargo.lock` when it changes.
 6. Keep the copyright notice in `LICENSE`.
-7. If you change a control, update the table in `README.md` and the list in `crates/patchcable-app/src/help.rs`.
+7. If you change a control, update the table in `README.md` and the lists in `crates/patchcable-app/ui/help.slint` and `src/help.rs`.
 
 ## Style
 

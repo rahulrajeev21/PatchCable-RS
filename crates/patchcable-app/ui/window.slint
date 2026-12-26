@@ -1,6 +1,8 @@
 // The Slint window. It only draws what Rust gives it and reports the mouse: see src/slint_window.rs.
 
 import { Screw, Jack, Plug, Meter, Knob, Key, Panel, Thumb } from "parts.slint";
+import { Help } from "help.slint";
+import { Palette } from "std-widgets.slint";
 
 export struct CardView {
     name: string, detail: string, badge: string, tint: color, source: bool,
@@ -51,6 +53,7 @@ export component AppWindow inherits Window {
     preferred-width: 1180px; preferred-height: 760px;
     min-width: 900px; min-height: 480px;
     background: #121317;
+    init => { Palette.color-scheme = ColorScheme.dark; } // for the Slint logo in the help
 
     in property <[CardView]> cards;
     in property <[float]> card-levels;
@@ -65,6 +68,11 @@ export component AppWindow inherits Window {
     in property <length> strip-x;
     in property <string> status;
     in property <string> counts;
+    in property <bool> has-tray; // without a tray icon, a hidden window could not come back
+    in property <bool> show-help;
+    in property <string> help-command;
+    in property <string> help-note;
+    in property <string> help-file;
 
     out property <length> rack-width: rack.width;
     out property <length> rack-height: rack.height;
@@ -84,6 +92,21 @@ export component AppWindow inherits Window {
     callback save();
     callback load();
     callback clear();
+    callback help();
+    callback close-help();
+    callback hide-window();
+    callback show-window();
+    callback key(string, bool, bool); // the key's text, with Cmd or Ctrl, with another modifier
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (!e.repeat) {
+                root.key(e.text, e.modifiers.control, e.modifiers.alt || e.modifiers.shift || e.modifiers.meta);
+            }
+            reject
+        }
+    }
 
     Rectangle { background: @radial-gradient(circle, #2a2c33 0%, #17181c 60%, #0d0e11 100%); }
 
@@ -187,6 +210,8 @@ export component AppWindow inherits Window {
             Key { width: 64px; text: "Save"; clicked => { root.save(); } }
             Key { width: 64px; text: "Load"; clicked => { root.load(); } }
             Key { width: 96px; text: "Clear cables"; clicked => { root.clear(); } }
+            if root.has-tray: Key { width: 96px; text: "Hide window"; clicked => { root.hide-window(); } }
+            Key { width: 64px; text: "Help"; clicked => { root.help(); } }
         }
     }
 
@@ -194,5 +219,11 @@ export component AppWindow inherits Window {
         y: root.height - self.height; height: 28px; background: #0f1014;
         Text { x: 24px; width: parent.width - counts.width - 72px; text: root.status; font-size: 12px; color: #9aa3b2; overflow: elide; }
         counts := Text { x: parent.width - self.width - 24px; text: root.counts; font-size: 12px; color: #9aa3b2; }
+    }
+
+    if root.show-help: Help {
+        width: 100%; height: 100%;
+        has-tray: root.has-tray; command: root.help-command; note: root.help-note; file: root.help-file;
+        close => { root.close-help(); }
     }
 }

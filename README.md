@@ -45,8 +45,8 @@ Leave out `--release` and drawing can be slow on a computer without a usable gra
 
 ## The new window
 
-PatchCable is moving to a new window that looks like audio hardware. It is not finished: it has no help, shortcuts or
-tray icon yet. To try it, add `--slint`:
+PatchCable is moving to a new window that looks like audio hardware. It will replace the
+current one. To try it, add `--slint`:
 
 ```sh
 open target/macos/PatchCable.app --args --slint   # on a Mac
@@ -57,9 +57,12 @@ In it you can also:
 
 - Pull a plug out of its jack and put it in another one. The cable keeps its gain and mute. Drop the plug in an empty
   place to unplug the cable. To add another cable to a jack that is in use, drag from the card beside it.
+- Press `Esc` while you hold a plug to put it back.
 - Turn a cable's knob: drag it up or down, or scroll over it. Double-click it for 100%.
 
 ## Controls
+
+Both windows have these controls.
 
 | Action | Control |
 | :--- | :--- |
