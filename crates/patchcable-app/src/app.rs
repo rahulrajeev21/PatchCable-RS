@@ -13,6 +13,9 @@ use crate::session::{FRAME, REFRESH_EVERY, Session};
 use crate::tray::Tray;
 use crate::{help, shortcuts, tray};
 
+/// What the footer says at first.
+const HINT: &str = "Drag between jacks to plug in. On a cable: click to mute, scroll for gain, right-click to unplug.";
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Message {
     Tick,
@@ -45,7 +48,7 @@ impl<B: AudioBackend> App<B> {
     /// Plugs in the cables saved in `preset_file`, if there are any.
     pub fn new(backend: B, preset_file: Option<PathBuf>) -> Self {
         Self {
-            session: Session::new(backend, preset_file),
+            session: Session::new(backend, preset_file, HINT),
             show_help: false,
             window: None,
             hidden: false,

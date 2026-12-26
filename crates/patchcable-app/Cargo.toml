@@ -1,9 +1,9 @@
 [package]
 name = "patchcable-app"
-description = "PatchCable's window, built with iced"
+description = "PatchCable's window"
 version.workspace = true
 edition.workspace = true
-rust-version = "1.92"
+rust-version = "1.95"
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
@@ -20,11 +20,22 @@ iced = { version = "=0.14.0", features = ["canvas", "tokio"] }
 patchcable-audio = { path = "../patchcable-audio" }
 patchcable-core = { path = "../patchcable-core" }
 png = "0.18.1"
+slint = { version = "=1.19.1", default-features = false, features = [
+    "accessibility",
+    "backend-winit",
+    "compat-1-2",
+    "renderer-skia",
+    "std",
+] }
 # The default features need GTK on Linux. `ksni` does not.
 tray-icon = { version = "0.28.0", default-features = false, features = ["ksni"] }
 
 [dev-dependencies]
+i-slint-backend-testing = "=1.19.1"
 iced_test = "=0.14.0"
+
+[build-dependencies]
+slint-build = "=1.19.1"
 
 [lints]
 workspace = true
