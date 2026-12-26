@@ -8,16 +8,24 @@ Check your work: `cargo test -p patchcable-app`, then `cargo run --release` if y
 
 1. `App::view` builds the window from the current state. It cannot change anything.
 2. The user does something, and iced sends a `Message`.
-3. `App::update` changes the state, then calls `engine.sync`.
+3. `App::update` changes the state. For anything about cables, presets or devices it calls a method of `Session`.
 4. iced calls `view` again.
 
 `Message::Tick` refreshes the meters about 30 times a second while there are cables. Once a second it also refreshes the devices and apps. With no cables, or while the window is hidden, it arrives only once a second, because iced redraws the window after every message.
 
 `update` returns a `Task`, which is how the app asks iced to do something to the window. Most messages return `Task::none()`.
 
-`App` works with any `AudioBackend`. `main.rs` picks the real one or `DemoBackend`. Tests use `DemoBackend`.
+`App` and `Session` work with any `AudioBackend`. `main.rs` picks the real one or `DemoBackend`. Tests use `DemoBackend`.
 
 The iced version is pinned to `=0.14.0`, because new versions change its functions. Examples found online are often for another version. Search `~/.cargo/registry/src/*/iced*-0.14*` instead.
+
+## Session (`session.rs`)
+
+`Session` holds the cables, the audio engine and the status message. PatchCable is moving from iced to Slint, and both windows use it.
+
+- Do not use iced or any other window library in `session.rs`.
+- A method that changes the cables must end with `self.sync()`, so that the audio matches them.
+- Test it in `tests/session.rs`, without a window.
 
 ## Tray icon and hidden window
 
@@ -42,7 +50,7 @@ The iced version is pinned to `=0.14.0`, because new versions change its functio
 
 1. Add a value to `Message` in `app.rs`.
 2. Add `action("Label", Message::Name)` to `header` in `App::view`.
-3. Handle the message in `App::update`. The compiler tells you if you forget.
+3. Handle the message in `App::update`. The compiler tells you if you forget. If it changes cables or files, do the work in a `Session` method.
 4. Add a test like `clear_button` in `tests/patchbay.rs`.
 
 ### Add a keyboard shortcut

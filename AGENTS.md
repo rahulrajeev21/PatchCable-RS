@@ -47,7 +47,8 @@ cargo test
 | `crates/patchcable-core/src/backend.rs` | The `AudioBackend` trait that each operating system implements |
 | `crates/patchcable-audio/src/linux/` | PipeWire backend for Linux |
 | `crates/patchcable-audio/src/macos/` | Core Audio backend for macOS |
-| `crates/patchcable-app/src/app.rs` | Window state, messages, header, footer |
+| `crates/patchcable-app/src/session.rs` | What the app does: cables, presets, status messages. No iced |
+| `crates/patchcable-app/src/app.rs` | The iced window: messages, header, footer |
 | `crates/patchcable-app/src/help.rs` | The help screen |
 | `crates/patchcable-app/src/shortcuts.rs` | Keyboard shortcuts |
 | `crates/patchcable-app/src/storage.rs` | The folder for saved files |

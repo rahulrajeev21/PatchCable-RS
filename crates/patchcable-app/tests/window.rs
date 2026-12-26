@@ -23,7 +23,7 @@ fn start(file: &Path) -> App<DemoBackend> {
 }
 
 fn plug_mic_into_speakers(app: &mut App<DemoBackend>) {
-    let node = |name, side| app.board.node_by_name(name, side).unwrap().id;
+    let node = |name, side| app.session.board().node_by_name(name, side).unwrap().id;
     let source = node("Microphone (USB Audio)", NodeSide::Source);
     let dest = node("Speakers (HD Audio)", NodeSide::Destination);
     let _ = app.update(Message::Connect { source, dest });
@@ -52,11 +52,11 @@ fn saved_cables_come_back() {
     assert!(shows(&app, "Saved 1 cable(s)"));
 
     click(&mut app, "Clear cables");
-    assert!(app.board.cables().is_empty());
+    assert!(app.session.board().cables().is_empty());
     click(&mut app, "Load");
-    assert_eq!(app.board.cables().len(), 1);
+    assert_eq!(app.session.board().cables().len(), 1);
 
-    assert_eq!(start(&file).board.cables().len(), 1);
+    assert_eq!(start(&file).session.board().cables().len(), 1);
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn loading_nothing_keeps_the_cables() {
     plug_mic_into_speakers(&mut app);
     click(&mut app, "Load");
     assert!(shows(&app, "No saved cables yet"));
-    assert_eq!(app.board.cables().len(), 1);
+    assert_eq!(app.session.board().cables().len(), 1);
 }
 
 #[test]
