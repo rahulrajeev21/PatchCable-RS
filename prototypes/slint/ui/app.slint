@@ -1,9 +1,9 @@
 import { Screw, Jack, Plug, Meter, Knob, LampButton, Panel } from "parts.slint";
 
-export struct NodeView { name: string, detail: string, badge: string, tint: color, level: float,
+export struct NodeView { name: string, detail: string, badge: string, tint: color,
     x: length, y: length, w: length, h: length, jack-x: length, jack-y: length, source: bool, target: bool }
 export struct CableView { x1: length, y1: length, ax: length, ay: length, bx: length, by: length, x2: length, y2: length,
-    tint: color, muted: bool, gain: float, level: float, title: string, subtitle: string, hovered: bool }
+    tint: color, muted: bool, gain: float, title: string, subtitle: string, hovered: bool }
 
 component Strand inherits Path {
         in property <CableView> c;
@@ -37,6 +37,8 @@ export component App inherits Window {
     background: #121317;
     in property <[NodeView]> nodes;
     in property <[CableView]> cables;
+    in property <[float]> node-levels;
+    in property <[float]> cable-levels;
     in property <bool> dragging;
     in property <CableView> loose;
     in property <string> status;
@@ -52,6 +54,7 @@ export component App inherits Window {
 
     for n in root.nodes: Panel {
         x: n.x; y: n.y; width: n.w; height: n.h; bright: n.target;
+        cache-rendering-hint: true;
         Screw { x: n.source ? 7px : parent.width - 18px; y: 7px; turn: 35deg; }
         Screw { x: n.source ? 7px : parent.width - 18px; y: parent.height - 18px; turn: 110deg; }
         property <length> left: n.source ? 28px : 78px;
@@ -62,8 +65,8 @@ export component App inherits Window {
         }
         Text { x: parent.left + 52px; y: 11px; text: n.name; color: #eef1f6; font-size: 14px; font-weight: 600; }
         Text { x: parent.left; y: 35px; text: n.detail; color: #9aa3b2; font-size: 11px; }
-        Meter { x: parent.left; y: 57px; width: parent.width - 106px; level: n.level; }
     }
+    for n[i] in root.nodes: Meter { x: n.x + (n.source ? 28px : 78px); y: n.y + 57px; width: n.w - 106px; level: root.node-levels[i]; }
     for n in root.nodes: Jack { x: n.jack-x - 27px; y: n.jack-y - 27px; lit: n.target; }
 
     // One area for the whole patchbay. Rust decides what is under the mouse, as it does today.
@@ -88,7 +91,7 @@ export component App inherits Window {
         Rectangle { x: 124px; y: 66px; width: 74px; height: 28px; border-radius: 3px; background: #07090a; border-width: 1px; border-color: #000;
             Text { text: round(c.gain * 100) + "%"; font-size: 16px; font-weight: 600; color: c.muted ? #59606b : #9df5c4; } }
         LampButton { x: 136px; y: 104px; label: "MUTE"; on: c.muted; clicked => { root.mute(i); } }
-        Meter { x: 116px; y: 142px; width: 90px; segments: 14; level: c.level; }
+        Meter { x: 116px; y: 142px; width: 90px; segments: 14; level: root.cable-levels[i]; }
     }
 
     for c in root.cables: Plug { x: c.x1 - 17px; y: c.y1 - 17px; tint: c.muted ? #666b75 : c.tint; }

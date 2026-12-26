@@ -8,7 +8,7 @@ use std::time::Duration;
 use patchcable_core::engine::Engine;
 use patchcable_core::graph::*;
 use slint::platform::{PointerEventButton, WindowEvent};
-use slint::{Color, ComponentHandle, LogicalPosition, ModelRc, Timer, TimerMode, VecModel};
+use slint::{Color, ComponentHandle, LogicalPosition, Model, ModelRc, Timer, TimerMode, VecModel};
 
 slint::include_modules!();
 
@@ -92,7 +92,7 @@ impl State {
             Some(NodeView {
                 name: n.name.as_str().into(),
                 detail: if n.kind == NodeKind::AppOutput { "App".into() } else { "48000 Hz, stereo".into() },
-                badge: badge.into(), tint: rgb(tint), level: n.peak_level,
+                badge: badge.into(), tint: rgb(tint),
                 x: at.0, y: at.1, w: W, h: H, jack_x: jack.0, jack_y: jack.1,
                 source: *side == NodeSide::Source,
                 target: from_side.is_some_and(|s| s != *side) && over.is_some_and(|o| o.0 == *id),
@@ -107,27 +107,40 @@ impl State {
         let cables: Vec<CableView> = self.board.cables().iter().enumerate().filter_map(|(i, c)| {
             Some(CableView {
                 muted: c.muted, gain: c.gain,
-                level: if c.muted { 0.0 } else { self.board.node(c.source)?.peak_level * c.gain },
                 title: name(c.source).into(), subtitle: format!("to {}", name(c.dest)).into(),
                 hovered: hovered == Some(c.id),
                 ..view(self.curve(c)?, COLORS[i % 6])
             })
         }).collect();
-        app.set_nodes(ModelRc::new(VecModel::from(nodes)));
-        // Replacing the model would rebuild the knobs in the middle of a drag, so change the rows in place.
-        use slint::Model;
-        let old = app.get_cables();
-        if old.row_count() == cables.len() {
-            cables.into_iter().enumerate().for_each(|(i, c)| old.set_row_data(i, c));
-        } else {
-            app.set_cables(ModelRc::new(VecModel::from(cables)));
-        }
+        // Only the meters move while nothing is touched, so rows change only when their contents do.
+        update(app.get_nodes(), nodes, |rows| app.set_nodes(rows));
+        update(app.get_cables(), cables, |rows| app.set_cables(rows));
+        // Whole meter segments, so that a change too small to see does not redraw the window.
+        let lit = |level: f32, segments: f32| (level.clamp(0.0, 1.0) * segments).ceil() / segments;
+        let peak = |id| self.board.node(id).map_or(0.0, |n| n.peak_level);
+        let levels = cards.iter().map(|c| lit(peak(c.0), 22.0)).collect();
+        update(app.get_node_levels(), levels, |rows| app.set_node_levels(rows));
+        let level = |c: &Cable| if c.muted { 0.0 } else { peak(c.source) * c.gain };
+        let levels = self.board.cables().iter().map(|c| lit(level(c), 14.0)).collect();
+        update(app.get_cable_levels(), levels, |rows| app.set_cable_levels(rows));
         app.set_dragging(self.from.is_some());
         if let Some(card) = self.from.and_then(|f| cards.iter().find(|c| c.0 == f)) {
             let k = if card.1 == NodeSide::Source { curve(card.3, self.mouse) } else { curve(self.mouse, card.3) };
             app.set_loose(view(k, 0x38bdf8));
         }
         app.set_status(self.status.as_str().into());
+    }
+}
+
+/// Changes only the rows that differ. A new model would rebuild everything drawn from it.
+fn update<T: Clone + PartialEq + 'static>(old: ModelRc<T>, new: Vec<T>, replace: impl Fn(ModelRc<T>)) {
+    if old.row_count() != new.len() {
+        return replace(ModelRc::new(VecModel::from(new)));
+    }
+    for (i, row) in new.into_iter().enumerate() {
+        if old.row_data(i).as_ref() != Some(&row) {
+            old.set_row_data(i, row);
+        }
     }
 }
 
@@ -198,7 +211,11 @@ fn main() -> Result<(), slint::PlatformError> {
     act(&|s| { let _ = s.engine.refresh(&mut s.board); });
     let tick = Timer::default();
     let a = act.clone();
-    tick.start(TimerMode::Repeated, Duration::from_millis(33), move || a(&|s| { let _ = s.engine.refresh(&mut s.board); }));
+    tick.start(TimerMode::Repeated, Duration::from_millis(33), move || a(&|_| {}));
+    // The Iced app also looks for devices once a second.
+    let refresh = Timer::default();
+    let a = act.clone();
+    refresh.start(TimerMode::Repeated, Duration::from_secs(1), move || a(&|s| { let _ = s.engine.refresh(&mut s.board); }));
 
     // `--shots FOLDER` drives the window with mouse events, checks the result, and saves pictures.
     let args: Vec<_> = std::env::args().collect();
